@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e3a2f">
+<meta name="description" content="Contagem de garrafas de vinhos argentinos do menu — com exportação para Excel.">
+<title>Contagem de Vinhos Argentinos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍷</text></svg>">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f7f1e5; --card:#fffdf7; --ink:#1e2b23; --muted:#6b6f66;
+    --green:#1e3a2f; --green2:#2c5240; --gold:#b9975b; --line:#e6ddc9;
+    --red:#7a1f2b; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:170px}
+  header{background:var(--green);color:#f7f1e5;padding:22px 16px 18px;text-align:center;border-bottom:3px solid var(--gold)}
+  header h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:.18em;font-size:30px}
+  header p{margin:6px 0 0;letter-spacing:.35em;font-size:11px;opacity:.85;text-transform:uppercase}
+  header .date{margin-top:10px;font-size:13px;opacity:.85;letter-spacing:0}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 14px 0}
+  .search{width:100%;height:52px;border:1.5px solid var(--line);border-radius:12px;padding:0 16px;font-size:17px;background:#fff;outline:none}
+  .search:focus{border-color:var(--green)}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 4px;-webkit-overflow-scrolling:touch}
+  .chip{flex:0 0 auto;min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:15px;font-weight:600;cursor:pointer}
+  .chip.active{background:var(--green);color:#fff}
+  .row-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 2px 0;font-size:14px;color:var(--muted)}
+  .row-tools label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}
+  .row-tools input{width:20px;height:20px;accent-color:var(--green)}
+  #count-label{font-weight:600;color:var(--ink)}
+  .wine{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-top:10px;display:flex;gap:12px;align-items:center}
+  .wine.counted{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  .wine-info{flex:1;min-width:0}
+  .wine-name{font-weight:700;font-size:16px;line-height:1.25}
+  .wine-meta{font-size:13px;color:var(--muted);margin-top:3px}
+  .wine-sub{font-size:13px;font-weight:700;color:var(--green);margin-top:3px}
+  .wine-sub:empty{display:none}
+  .stepper{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+  .stepper button{width:48px;height:48px;border-radius:12px;border:1.5px solid var(--green);background:#fff;color:var(--green);font-size:24px;font-weight:700;cursor:pointer;line-height:1}
+  .stepper button:active{background:var(--green);color:#fff}
+  .stepper button.plus{background:var(--green);color:#fff}
+  .stepper input{width:56px;height:48px;text-align:center;font-size:18px;font-weight:700;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+  .empty{padding:28px 12px;text-align:center;color:var(--muted)}
+  details.add{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  details.add summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+  details.add form{display:grid;gap:10px;margin-top:12px}
+  details.add input,details.add select{height:48px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;width:100%}
+  .btn{height:52px;border-radius:12px;border:0;font-size:16px;font-weight:700;cursor:pointer;padding:0 18px}
+  .btn-primary{background:var(--green);color:#fff;width:100%}
+  .btn-ghost{background:#fff;border:1.5px solid var(--green);color:var(--green)}
+  .hint{font-size:13px;color:var(--muted);line-height:1.5;margin:14px 2px 0}
+  footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--gold);padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.12)}
+  footer .inner{max-width:760px;margin:0 auto}
+  .totals{display:flex;justify-content:space-between;gap:8px;text-align:center;margin-bottom:10px}
+  .totals b{display:block;font-size:19px}
+  .totals span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .actions{display:flex;gap:8px}
+  .actions .btn{flex:1}
+  .actions .btn.danger{background:#fff;border:1.5px solid #b3261e;color:#b3261e;flex:0 0 auto}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:170px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center;z-index:10}
+  #toast.show{opacity:1}
+  @media(min-width:700px){body{padding-bottom:150px} header h1{font-size:36px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>CONTAGEM DE VINHOS</h1>
+  <p>Vinhos Argentinos</p>
+  <div class="date" id="today"></div>
+</header>
+
+<main class="wrap">
+  <input class="search" id="search" type="search" placeholder="Buscar vinho… ex: Malbec, Ruttini, Chardonnay" autocomplete="off">
+  <div class="chips" id="chips" role="group" aria-label="Filtrar por tipo">
+    <button class="chip active" data-filter="todos">Todos</button>
+    <button class="chip" data-filter="tinto">Tintos</button>
+    <button class="chip" data-filter="branco">Brancos</button>
+    <button class="chip" data-filter="rose">Rosés</button>
+    <button class="chip" data-filter="blend">Blend</button>
+  </div>
+  <div class="row-tools">
+    <span id="count-label"></span>
+    <label><input type="checkbox" id="only-counted"> Só contados</label>
+  </div>
+
+  <div id="list"></div>
+
+  <details class="add">
+    <summary>＋ Adicionar um vinho que não está no menu</summary>
+    <form id="add-form">
+      <input id="add-name" placeholder="Nome do vinho" required maxlength="80">
+      <input id="add-price" type="number" min="0" step="0.01" placeholder="Preço unitário (R$) — ex: 199" required>
+      <select id="add-type">
+        <option value="tinto">Tinto</option>
+        <option value="branco">Branco</option>
+        <option value="rose">Rosé</option>
+        <option value="blend">Blend</option>
+      </select>
+      <button class="btn btn-primary" type="submit">Adicionar à lista</button>
+    </form>
+  </details>
+
+  <p class="hint">Como usar: toque em <b>+</b> para cada garrafa contada (ou digite a quantidade). A contagem fica salva neste aparelho, mesmo se fechar a página. Toque em <b>Exportar Excel</b> no rodapé para baixar a planilha com vinho, preço, quantidade e subtotal.<br><br>
+  Preços do menu da foto. “Mosquita Morta (cx c/ 3)” conta por caixa. O vinho “Lá Flor Malbec” aparece duas vezes no menu com o mesmo preço — foi listado uma só vez.</p>
+</main>
+
+<footer>
+  <div class="inner">
+    <div class="totals">
+      <div><b id="total-bottles">0</b><span>Garrafas</span></div>
+      <div><b id="total-items">0</b><span>Vinhos contados</span></div>
+      <div><b id="total-value">R$ 0</b><span>Valor total</span></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="export-xlsx">⬇ Exportar Excel</button>
+      <button class="btn btn-ghost" id="export-csv">CSV</button>
+      <button class="btn danger" id="reset">Zerar</button>
+    </div>
+  </div>
+</footer>
+<div id="toast"></div>
+
+<script>
+const WINES = [
+  ["alamos-malbec","Alamos Malbec",155,"tinto"],
+  ["alamos-chardonnay","Alamos Chardonnay",155,"branco"],
+  ["la-linda-malbec","Lá Linda Malbec",185,"tinto"],
+  ["la-linda-chardonnay","Lá Linda Chardonnay",185,"branco"],
+  ["la-linda-rose","Lá Linda Rose",185,"rose"],
+  ["nicassia-malbec","Nicassia Malbec",190,"tinto"],
+  ["nicassia-carbene-franc","Nicassia Carbene Franc",190,"tinto"],
+  ["los-intocables-malbec","Los Intocables Malbec",230,"tinto"],
+  ["los-intocables-chardonnay","Los Intocables Chardonnay",210,"branco"],
+  ["trumpeter-malbec","Trumpeter Malbec",210,"tinto"],
+  ["trumpeter-chardonnay","Trumpeter Chardonnay",210,"branco"],
+  ["la-flor-malbec","La Flor Malbec",230,"tinto"],
+  ["la-flor-rose","Lá Flor Rose",210,"rose"],
+  ["la-flor-blend","Lá Flor Blend",240,"blend"],
+  ["luigi-bosca-malbec","Luigi Bosca Malbec",250,"tinto"],
+  ["luigi-bosca-chardonnay","Luigi Bosca Chardonnay",250,"branco"],
+  ["luigi-bosca-pino-noir","Luigi Bosca Pino Noir",310,"tinto"],
+  ["ruttini-carbene-malbec","Ruttini Carbene Malbec",310,"tinto"],
+  ["ruttini-carbene-franc-malbec","Ruttini Carbene Franc Malbec",310,"tinto"],
+  ["ruttini-malbec","Ruttini Malbec",540,"tinto"],
+  ["ruttini-suavigon-blanc","Ruttini Suavigon Blanc",390,"branco"],
+  ["ruttini-chardonnay","Ruttini Chardonnay",440,"branco"],
+  ["el-enemigo-malbec","El Enemigo Malbec",370,"tinto"],
+  ["el-enemigo-carbene-franc","El Enemigo Carbene Franc",370,"tinto"],
+  ["el-enemigo-bornada","El Enemigo Bornada",370,"tinto"],
+  ["el-enemigo-chardonnay","El Enemigo Chardonnay",370,"branco"],
+  ["dv-carbene-malbec","Dv Carbene Malbec",250,"tinto"],
+  ["dv-malbec-malbec","Dv Malbec Malbec",330,"tinto"],
+  ["dv-chardonnay","Dv Chardonnay",290,"branco"],
+  ["dv-pino-noir","Dv Pino Noir",310,"tinto"],
+  ["angelica-malbec","Angélica Malbec",310,"tinto"],
+  ["angelica-carbene-franc","Angélica Carbene Franc",290,"tinto"],
+  ["angelica-carbene-suavigon","Angélica Carbene Suavigon",290,"tinto"],
+  ["angelica-chardonnay","Angélica Chardonnay",290,"branco"],
+  ["angelica-merlot","Angélica Merlot",290,"tinto"],
+  ["malbec-argentino","Malbec Argentino",1110,"tinto"],
+  ["nicolas-catena-bornada","Nicolas Catena Bornada",570,"tinto"],
+  ["nicolas-catena-zapata","Nicolas Catena Zapata",1210,"tinto"],
+  ["alma-negra","Alma Negra",430,"tinto"],
+  ["sapo-blend","Sapo Blend",280,"blend"],
+  ["mosquita-morta","Mosquita Morta (cx c/ 3)",170,"tinto"],
+  ["cordeiro","Cordeiro",130,"tinto"],
+  ["perro-calegheiro","Perro Calegheiro",28,"tinto"],
+].map(([id,name,price,type])=>({id,name,price,type}));
+
+const LS_QTY="contagem-vinhos-v1-qty", LS_CUSTOM="contagem-vinhos-v1-custom";
+const qty = JSON.parse(localStorage.getItem(LS_QTY)||"{}");
+let custom = JSON.parse(localStorage.getItem(LS_CUSTOM)||"[]");
+let filter="todos", query="", onlyCounted=false;
+
+const $=s=>document.querySelector(s);
+const brl=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
+const allWines=()=>[...WINES, ...custom];
+const save=()=>{localStorage.setItem(LS_QTY,JSON.stringify(qty));localStorage.setItem(LS_CUSTOM,JSON.stringify(custom));};
+const getQty=id=>Math.max(0,parseInt(qty[id]||0,10)||0);
+function setQty(id,v){v=Math.max(0,Math.min(9999,parseInt(v,10)||0));if(v===0)delete qty[id];else qty[id]=v;save();render();}
+
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2600);}
+
+function render(){
+  const list=$("#list"); const q=query.trim().toLowerCase();
+  const items=allWines().filter(w=>
+    (filter==="todos"||w.type===filter) &&
+    (!q||w.name.toLowerCase().includes(q)) &&
+    (!onlyCounted||getQty(w.id)>0)
+  );
+  $("#count-label").textContent = items.length+" vinho(s) na lista";
+  if(!items.length){list.innerHTML='<div class="empty">Nenhum vinho encontrado.<br>Tente outra busca ou limpe o filtro.</div>';}
+  else list.innerHTML=items.map(w=>{
+    const n=getQty(w.id), sub=n*w.price;
+    return `<div class="wine${n>0?" counted":""}" data-id="${w.id}">
+      <div class="wine-info"><div class="wine-name">${w.name}</div>
+      <div class="wine-meta">${brl(w.price)} / garrafa${w.id==="mosquita-morta"?" · por caixa (c/ 3)":""} · ${w.type}</div>
+      <div class="wine-sub">${n>0? n+" × "+brl(w.price)+" = "+brl(sub):""}</div></div>
+      <div class="stepper">
+        <button type="button" data-act="dec" aria-label="Diminuir">−</button>
+        <input type="number" inputmode="numeric" min="0" max="9999" value="${n}" data-act="input" aria-label="Quantidade de ${w.name}">
+        <button type="button" class="plus" data-act="inc" aria-label="Aumentar">+</button>
+      </div></div>`;
+  }).join("");
+  let bottles=0, value=0, counted=0;
+  allWines().forEach(w=>{const n=getQty(w.id); if(n>0){counted++; bottles+=n; value+=n*w.price;}});
+  $("#total-bottles").textContent=bottles;
+  $("#total-items").textContent=counted;
+  $("#total-value").textContent=brl(value);
+}
+
+$("#list").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const row=e.target.closest(".wine"); const id=row.dataset.id;
+  setQty(id, getQty(id)+(b.dataset.act==="inc"?1:-1));
+});
+$("#list").addEventListener("change",e=>{
+  if(e.target.dataset.act==="input"){const row=e.target.closest(".wine"); setQty(row.dataset.id, e.target.value);}
+});
+$("#search").addEventListener("input",e=>{query=e.target.value; render();});
+$("#only-counted").addEventListener("change",e=>{onlyCounted=e.target.checked; render();});
+$("#chips").addEventListener("click",e=>{
+  const c=e.target.closest(".chip"); if(!c) return;
+  document.querySelectorAll(".chip").forEach(x=>x.classList.remove("active"));
+  c.classList.add("active"); filter=c.dataset.filter; render();
+});
+
+$("#add-form").addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=$("#add-name").value.trim(); const price=parseFloat($("#add-price").value);
+  if(!name||!(price>=0)) return;
+  const id="custom-"+Date.now();
+  custom.push({id,name,price,type:$("#add-type").value});
+  setQty(id,1); e.target.reset(); toast("Vinho adicionado: "+name);
+});
+
+$("#reset").addEventListener("click",()=>{
+  if(!Object.keys(qty).length){toast("A contagem já está zerada."); return;}
+  if(!confirm("Zerar toda a contagem? Isso apaga as quantidades.")) return;
+  Object.keys(qty).forEach(k=>delete qty[k]); save(); render(); toast("Contagem zerada.");
+});
+
+function exportRows(){
+  const counted=allWines().filter(w=>getQty(w.id)>0);
+  return counted.map(w=>({Vinho:w.name,"Preço unitário (R$)":w.price,Quantidade:getQty(w.id),"Subtotal (R$)":getQty(w.id)*w.price}));
+}
+function fileDate(){const d=new Date();return d.toISOString().slice(0,10);}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+
+$("#export-xlsx").addEventListener("click",()=>{
+  const rows=exportRows();
+  if(!rows.length){toast("Nada contado ainda — some pelo menos 1 garrafa."); return;}
+  const totalBottles=rows.reduce((s,r)=>s+r.Quantidade,0);
+  const totalValue=rows.reduce((s,r)=>s+r["Subtotal (R$)"],0);
+  const dateStr=new Date().toLocaleDateString("pt-BR");
+  if(typeof XLSX==="undefined"){exportCSV(); toast("Excel (biblioteca) indisponível offline — baixei CSV."); return;}
+  const aoa=[
+    ["Contagem de Vinhos Argentinos"],
+    ["Data: "+dateStr],
+    [],
+    ["Vinho","Preço unitário (R$)","Quantidade","Subtotal (R$)"],
+    ...rows.map(r=>[r.Vinho,r["Preço unitário (R$)"],r.Quantidade,r["Subtotal (R$)"]]),
+    [],
+    ["TOTAL","",totalBottles,totalValue],
+  ];
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"]=[{wch:38},{wch:20},{wch:12},{wch:16}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Contagem");
+  XLSX.writeFile(wb,"contagem-vinhos-"+fileDate()+".xlsx");
+  toast("Excel exportado: "+totalBottles+" garrafa(s), "+brl(totalValue)+".");
+});
+function exportCSV(){
+  const rows=exportRows();
+  if(!rows.length){toast("Nada contado ainda — some pelo menos 1 garrafa."); return;}
+  const totalBottles=rows.reduce((s,r)=>s+r.Quantidade,0);
+  const totalValue=rows.reduce((s,r)=>s+r["Subtotal (R$)"],0);
+  const esc=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const csv=["Vinho;Preço unitário (R$);Quantidade;Subtotal (R$)",
+    ...rows.map(r=>[esc(r.Vinho),r["Preço unitário (R$)"],r.Quantidade,r["Subtotal (R$)"]].join(";")),
+    "TOTAL;;"+totalBottles+";"+totalValue].join("\r\n");
+  download(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),"contagem-vinhos-"+fileDate()+".csv");
+  toast("CSV exportado: "+totalBottles+" garrafa(s).");
+}
+$("#export-csv").addEventListener("click",exportCSV);
+
+$("#today").textContent=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+render();
+</script>
+</body>
+</html>
