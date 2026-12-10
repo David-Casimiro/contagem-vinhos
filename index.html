@@ -93,7 +93,6 @@
     <summary>＋ Adicionar um vinho que não está no menu</summary>
     <form id="add-form">
       <input id="add-name" placeholder="Nome do vinho" required maxlength="80">
-      <input id="add-price" type="number" min="0" step="0.01" placeholder="Preço unitário (R$) — ex: 199" required>
       <select id="add-type">
         <option value="tinto">Tinto</option>
         <option value="branco">Branco</option>
@@ -104,8 +103,8 @@
     </form>
   </details>
 
-  <p class="hint">Como usar: toque em <b>+</b> para cada garrafa contada (ou digite a quantidade). A contagem fica salva neste aparelho, mesmo se fechar a página. Toque em <b>Exportar Excel</b> no rodapé para baixar a planilha com vinho, preço, quantidade e subtotal.<br><br>
-  Preços do menu da foto. “Mosquita Morta (cx c/ 3)” conta por caixa. O vinho “Lá Flor Malbec” aparece duas vezes no menu com o mesmo preço — foi listado uma só vez.</p>
+  <p class="hint">Como usar: toque em <b>+</b> para cada garrafa contada (ou digite a quantidade). A contagem fica salva neste aparelho, mesmo se fechar a página. Toque em <b>Exportar Excel</b> no rodapé para baixar a planilha com vinho e quantidade.<br><br>
+  “Mosquita Morta (cx c/ 3)” conta por caixa. O vinho “Lá Flor Malbec” aparece duas vezes no menu — foi listado uma só vez.</p>
 </main>
 
 <footer>
@@ -113,7 +112,6 @@
     <div class="totals">
       <div><b id="total-bottles">0</b><span>Garrafas</span></div>
       <div><b id="total-items">0</b><span>Vinhos contados</span></div>
-      <div><b id="total-value">R$ 0</b><span>Valor total</span></div>
     </div>
     <div class="actions">
       <button class="btn btn-primary" id="export-xlsx">⬇ Exportar Excel</button>
@@ -126,50 +124,50 @@
 
 <script>
 const WINES = [
-  ["alamos-malbec","Alamos Malbec",155,"tinto"],
-  ["alamos-chardonnay","Alamos Chardonnay",155,"branco"],
-  ["la-linda-malbec","Lá Linda Malbec",185,"tinto"],
-  ["la-linda-chardonnay","Lá Linda Chardonnay",185,"branco"],
-  ["la-linda-rose","Lá Linda Rose",185,"rose"],
-  ["nicassia-malbec","Nicassia Malbec",190,"tinto"],
-  ["nicassia-carbene-franc","Nicassia Carbene Franc",190,"tinto"],
-  ["los-intocables-malbec","Los Intocables Malbec",230,"tinto"],
-  ["los-intocables-chardonnay","Los Intocables Chardonnay",210,"branco"],
-  ["trumpeter-malbec","Trumpeter Malbec",210,"tinto"],
-  ["trumpeter-chardonnay","Trumpeter Chardonnay",210,"branco"],
-  ["la-flor-malbec","La Flor Malbec",230,"tinto"],
-  ["la-flor-rose","Lá Flor Rose",210,"rose"],
-  ["la-flor-blend","Lá Flor Blend",240,"blend"],
-  ["luigi-bosca-malbec","Luigi Bosca Malbec",250,"tinto"],
-  ["luigi-bosca-chardonnay","Luigi Bosca Chardonnay",250,"branco"],
-  ["luigi-bosca-pino-noir","Luigi Bosca Pino Noir",310,"tinto"],
-  ["ruttini-carbene-malbec","Ruttini Carbene Malbec",310,"tinto"],
-  ["ruttini-carbene-franc-malbec","Ruttini Carbene Franc Malbec",310,"tinto"],
-  ["ruttini-malbec","Ruttini Malbec",540,"tinto"],
-  ["ruttini-suavigon-blanc","Ruttini Suavigon Blanc",390,"branco"],
-  ["ruttini-chardonnay","Ruttini Chardonnay",440,"branco"],
-  ["el-enemigo-malbec","El Enemigo Malbec",370,"tinto"],
-  ["el-enemigo-carbene-franc","El Enemigo Carbene Franc",370,"tinto"],
-  ["el-enemigo-bornada","El Enemigo Bornada",370,"tinto"],
-  ["el-enemigo-chardonnay","El Enemigo Chardonnay",370,"branco"],
-  ["dv-carbene-malbec","Dv Carbene Malbec",250,"tinto"],
-  ["dv-malbec-malbec","Dv Malbec Malbec",330,"tinto"],
-  ["dv-chardonnay","Dv Chardonnay",290,"branco"],
-  ["dv-pino-noir","Dv Pino Noir",310,"tinto"],
-  ["angelica-malbec","Angélica Malbec",310,"tinto"],
-  ["angelica-carbene-franc","Angélica Carbene Franc",290,"tinto"],
-  ["angelica-carbene-suavigon","Angélica Carbene Suavigon",290,"tinto"],
-  ["angelica-chardonnay","Angélica Chardonnay",290,"branco"],
-  ["angelica-merlot","Angélica Merlot",290,"tinto"],
-  ["malbec-argentino","Malbec Argentino",1110,"tinto"],
-  ["nicolas-catena-bornada","Nicolas Catena Bornada",570,"tinto"],
-  ["nicolas-catena-zapata","Nicolas Catena Zapata",1210,"tinto"],
-  ["alma-negra","Alma Negra",430,"tinto"],
-  ["sapo-blend","Sapo Blend",280,"blend"],
-  ["mosquita-morta","Mosquita Morta (cx c/ 3)",170,"tinto"],
-  ["cordeiro","Cordeiro",130,"tinto"],
-  ["perro-calegheiro","Perro Calegheiro",28,"tinto"],
-].map(([id,name,price,type])=>({id,name,price,type}));
+  ["alamos-malbec","Alamos Malbec","tinto"],
+  ["alamos-chardonnay","Alamos Chardonnay","branco"],
+  ["la-linda-malbec","Lá Linda Malbec","tinto"],
+  ["la-linda-chardonnay","Lá Linda Chardonnay","branco"],
+  ["la-linda-rose","Lá Linda Rose","rose"],
+  ["nicassia-malbec","Nicassia Malbec","tinto"],
+  ["nicassia-carbene-franc","Nicassia Carbene Franc","tinto"],
+  ["los-intocables-malbec","Los Intocables Malbec","tinto"],
+  ["los-intocables-chardonnay","Los Intocables Chardonnay","branco"],
+  ["trumpeter-malbec","Trumpeter Malbec","tinto"],
+  ["trumpeter-chardonnay","Trumpeter Chardonnay","branco"],
+  ["la-flor-malbec","La Flor Malbec","tinto"],
+  ["la-flor-rose","Lá Flor Rose","rose"],
+  ["la-flor-blend","Lá Flor Blend","blend"],
+  ["luigi-bosca-malbec","Luigi Bosca Malbec","tinto"],
+  ["luigi-bosca-chardonnay","Luigi Bosca Chardonnay","branco"],
+  ["luigi-bosca-pino-noir","Luigi Bosca Pino Noir","tinto"],
+  ["ruttini-carbene-malbec","Ruttini Carbene Malbec","tinto"],
+  ["ruttini-carbene-franc-malbec","Ruttini Carbene Franc Malbec","tinto"],
+  ["ruttini-malbec","Ruttini Malbec","tinto"],
+  ["ruttini-suavigon-blanc","Ruttini Suavigon Blanc","branco"],
+  ["ruttini-chardonnay","Ruttini Chardonnay","branco"],
+  ["el-enemigo-malbec","El Enemigo Malbec","tinto"],
+  ["el-enemigo-carbene-franc","El Enemigo Carbene Franc","tinto"],
+  ["el-enemigo-bornada","El Enemigo Bornada","tinto"],
+  ["el-enemigo-chardonnay","El Enemigo Chardonnay","branco"],
+  ["dv-carbene-malbec","Dv Carbene Malbec","tinto"],
+  ["dv-malbec-malbec","Dv Malbec Malbec","tinto"],
+  ["dv-chardonnay","Dv Chardonnay","branco"],
+  ["dv-pino-noir","Dv Pino Noir","tinto"],
+  ["angelica-malbec","Angélica Malbec","tinto"],
+  ["angelica-carbene-franc","Angélica Carbene Franc","tinto"],
+  ["angelica-carbene-suavigon","Angélica Carbene Suavigon","tinto"],
+  ["angelica-chardonnay","Angélica Chardonnay","branco"],
+  ["angelica-merlot","Angélica Merlot","tinto"],
+  ["malbec-argentino","Malbec Argentino","tinto"],
+  ["nicolas-catena-bornada","Nicolas Catena Bornada","tinto"],
+  ["nicolas-catena-zapata","Nicolas Catena Zapata","tinto"],
+  ["alma-negra","Alma Negra","tinto"],
+  ["sapo-blend","Sapo Blend","blend"],
+  ["mosquita-morta","Mosquita Morta (cx c/ 3)","tinto"],
+  ["cordeiro","Cordeiro","tinto"],
+  ["perro-calegheiro","Perro Calegheiro","tinto"],
+].map(([id,name,type])=>({id,name,type}));
 
 const LS_QTY="contagem-vinhos-v1-qty", LS_CUSTOM="contagem-vinhos-v1-custom";
 const qty = JSON.parse(localStorage.getItem(LS_QTY)||"{}");
@@ -177,7 +175,6 @@ let custom = JSON.parse(localStorage.getItem(LS_CUSTOM)||"[]");
 let filter="todos", query="", onlyCounted=false;
 
 const $=s=>document.querySelector(s);
-const brl=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
 const allWines=()=>[...WINES, ...custom];
 const save=()=>{localStorage.setItem(LS_QTY,JSON.stringify(qty));localStorage.setItem(LS_CUSTOM,JSON.stringify(custom));};
 const getQty=id=>Math.max(0,parseInt(qty[id]||0,10)||0);
@@ -195,22 +192,21 @@ function render(){
   $("#count-label").textContent = items.length+" vinho(s) na lista";
   if(!items.length){list.innerHTML='<div class="empty">Nenhum vinho encontrado.<br>Tente outra busca ou limpe o filtro.</div>';}
   else list.innerHTML=items.map(w=>{
-    const n=getQty(w.id), sub=n*w.price;
+    const n=getQty(w.id);
     return `<div class="wine${n>0?" counted":""}" data-id="${w.id}">
       <div class="wine-info"><div class="wine-name">${w.name}</div>
-      <div class="wine-meta">${brl(w.price)} / garrafa${w.id==="mosquita-morta"?" · por caixa (c/ 3)":""} · ${w.type}</div>
-      <div class="wine-sub">${n>0? n+" × "+brl(w.price)+" = "+brl(sub):""}</div></div>
+      <div class="wine-meta">${w.id==="mosquita-morta"?"por caixa (c/ 3) · ":""}${w.type}</div>
+      <div class="wine-sub">${n>0? n+" contado(s)":""}</div></div>
       <div class="stepper">
         <button type="button" data-act="dec" aria-label="Diminuir">−</button>
         <input type="number" inputmode="numeric" min="0" max="9999" value="${n}" data-act="input" aria-label="Quantidade de ${w.name}">
         <button type="button" class="plus" data-act="inc" aria-label="Aumentar">+</button>
       </div></div>`;
   }).join("");
-  let bottles=0, value=0, counted=0;
-  allWines().forEach(w=>{const n=getQty(w.id); if(n>0){counted++; bottles+=n; value+=n*w.price;}});
+  let bottles=0, counted=0;
+  allWines().forEach(w=>{const n=getQty(w.id); if(n>0){counted++; bottles+=n;}});
   $("#total-bottles").textContent=bottles;
   $("#total-items").textContent=counted;
-  $("#total-value").textContent=brl(value);
 }
 
 $("#list").addEventListener("click",e=>{
@@ -231,10 +227,10 @@ $("#chips").addEventListener("click",e=>{
 
 $("#add-form").addEventListener("submit",e=>{
   e.preventDefault();
-  const name=$("#add-name").value.trim(); const price=parseFloat($("#add-price").value);
-  if(!name||!(price>=0)) return;
+  const name=$("#add-name").value.trim();
+  if(!name) return;
   const id="custom-"+Date.now();
-  custom.push({id,name,price,type:$("#add-type").value});
+  custom.push({id,name,type:$("#add-type").value});
   setQty(id,1); e.target.reset(); toast("Vinho adicionado: "+name);
 });
 
@@ -246,7 +242,7 @@ $("#reset").addEventListener("click",()=>{
 
 function exportRows(){
   const counted=allWines().filter(w=>getQty(w.id)>0);
-  return counted.map(w=>({Vinho:w.name,"Preço unitário (R$)":w.price,Quantidade:getQty(w.id),"Subtotal (R$)":getQty(w.id)*w.price}));
+  return counted.map(w=>({Vinho:w.name,Quantidade:getQty(w.id)}));
 }
 function fileDate(){const d=new Date();return d.toISOString().slice(0,10);}
 function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
@@ -255,34 +251,32 @@ $("#export-xlsx").addEventListener("click",()=>{
   const rows=exportRows();
   if(!rows.length){toast("Nada contado ainda — some pelo menos 1 garrafa."); return;}
   const totalBottles=rows.reduce((s,r)=>s+r.Quantidade,0);
-  const totalValue=rows.reduce((s,r)=>s+r["Subtotal (R$)"],0);
   const dateStr=new Date().toLocaleDateString("pt-BR");
   if(typeof XLSX==="undefined"){exportCSV(); toast("Excel (biblioteca) indisponível offline — baixei CSV."); return;}
   const aoa=[
     ["Contagem de Vinhos Argentinos"],
     ["Data: "+dateStr],
     [],
-    ["Vinho","Preço unitário (R$)","Quantidade","Subtotal (R$)"],
-    ...rows.map(r=>[r.Vinho,r["Preço unitário (R$)"],r.Quantidade,r["Subtotal (R$)"]]),
+    ["Vinho","Quantidade"],
+    ...rows.map(r=>[r.Vinho,r.Quantidade]),
     [],
-    ["TOTAL","",totalBottles,totalValue],
+    ["TOTAL",totalBottles],
   ];
   const ws=XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"]=[{wch:38},{wch:20},{wch:12},{wch:16}];
+  ws["!cols"]=[{wch:38},{wch:12}];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,"Contagem");
   XLSX.writeFile(wb,"contagem-vinhos-"+fileDate()+".xlsx");
-  toast("Excel exportado: "+totalBottles+" garrafa(s), "+brl(totalValue)+".");
+  toast("Excel exportado: "+totalBottles+" garrafa(s).");
 });
 function exportCSV(){
   const rows=exportRows();
   if(!rows.length){toast("Nada contado ainda — some pelo menos 1 garrafa."); return;}
   const totalBottles=rows.reduce((s,r)=>s+r.Quantidade,0);
-  const totalValue=rows.reduce((s,r)=>s+r["Subtotal (R$)"],0);
   const esc=v=>'"'+String(v).replace(/"/g,'""')+'"';
-  const csv=["Vinho;Preço unitário (R$);Quantidade;Subtotal (R$)",
-    ...rows.map(r=>[esc(r.Vinho),r["Preço unitário (R$)"],r.Quantidade,r["Subtotal (R$)"]].join(";")),
-    "TOTAL;;"+totalBottles+";"+totalValue].join("\r\n");
+  const csv=["Vinho;Quantidade",
+    ...rows.map(r=>[esc(r.Vinho),r.Quantidade].join(";")),
+    "TOTAL;"+totalBottles].join("\r\n");
   download(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),"contagem-vinhos-"+fileDate()+".csv");
   toast("CSV exportado: "+totalBottles+" garrafa(s).");
 }
