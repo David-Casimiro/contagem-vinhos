@@ -1,27 +1,42 @@
 # Contagem de Vinhos Argentinos 🍷
 
-Site para fazer a contagem de garrafas de vinho do menu e exportar para Excel.
+Contagem de garrafas de vinho pelo celular, com exportação para planilha. Sem cadastro, sem servidor: abre e conta.
 
 **Site:** https://david-casimiro.github.io/contagem-vinhos/
+
+## O problema
+
+Contar garrafa por garrafa de uma lista longa de vinhos, no meio da operação, sem perder a conta ao fechar a página — e depois passar isso para uma planilha sem digitar tudo de novo.
+
+## A solução
+
+Site estático mobile-first com a lista de vinhos do menu já carregada:
+
+- Toque em **+** para cada garrafa contada (ou digite a quantidade).
+- **Busca e filtros** (Tintos / Brancos / Rosés / Blend) para achar o vinho rápido.
+- Rodapé com o total de garrafas e quantos vinhos foram contados.
+- **Exportar Excel** baixa a planilha com vinho e quantidade (com linha de TOTAL); **CSV** exporta o mesmo conteúdo. Se a biblioteca de Excel estiver indisponível offline, cai para CSV e avisa.
+- Dá para **adicionar um vinho que não está no menu** pelo formulário no fim da lista.
+- A contagem fica **salva no aparelho** (localStorage), mesmo fechando a página; **Zerar** apaga tudo (com confirmação).
 
 ## Como usar
 
 1. Abra o site no celular ou no computador.
-2. Toque em **+** para cada garrafa contada (ou digite a quantidade).
-3. Use a busca e os filtros (Tintos / Brancos / Rosés / Blend) para achar o vinho rápido.
-4. O rodapé mostra o total de garrafas, quantos vinhos foram contados e o valor total.
-5. Toque em **Exportar Excel** para baixar `contagem-vinhos-AAAA-MM-DD.xlsx` com: Vinho, Preço unitário, Quantidade e Subtotal, mais a linha de TOTAL.
-6. **CSV** exporta o mesmo conteúdo em CSV (abre no Excel também).
-7. **Zerar** apaga toda a contagem.
+2. Conte com **+** ou digite as quantidades.
+3. Toque em **Exportar Excel** (ou **CSV**) no rodapé.
 
-A contagem fica salva no aparelho (localStorage), mesmo se fechar a página.
+## Stack
 
-## O que está no menu
+HTML · CSS · JavaScript (arquivo único, sem framework) · localStorage · GitHub Pages
 
-43 vinhos do menu da foto, com os preços exatos. O vinho “Lá Flor Malbec” aparece duas vezes no menu com o mesmo preço (R$ 230) — foi listado uma só vez. “Mosquita Morta (cx c/ 3)” conta por caixa.
+Arquivos: `index.html` (o app inteiro) + `manifest.webmanifest`.
 
-Também dá para adicionar um vinho que não está no menu, pelo formulário no fim da lista.
+## O que aprendi
 
-## Publicação
+- Ferramenta de operação tem que sobreviver ao uso real: salvar a cada toque, confirmar antes de zerar e nunca falhar em silêncio (armazenamento cheio e Excel offline viram aviso na tela, com a contagem preservada).
+- Exportar no formato que a pessoa já usa (Excel/CSV) vale mais que qualquer tela bonita de relatório.
 
-Site estático (só `index.html` + `manifest.webmanifest`). Publicado com GitHub Pages a partir da branch `main`.
+## Limitações honestas
+
+- A lista é a de um menu específico; outro menu pede editar a lista no código.
+- Os dados ficam só no aparelho (localStorage): trocar de celular não leva a contagem junto.
