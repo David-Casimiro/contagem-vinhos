@@ -170,13 +170,19 @@ const WINES = [
 ].map(([id,name,type])=>({id,name,type}));
 
 const LS_QTY="contagem-vinhos-v1-qty", LS_CUSTOM="contagem-vinhos-v1-custom";
-const qty = JSON.parse(localStorage.getItem(LS_QTY)||"{}");
-let custom = JSON.parse(localStorage.getItem(LS_CUSTOM)||"[]");
+// Leitura protegida: dado corrompido no aparelho não pode derrubar a
+// contagem inteira — volta ao padrão e avisa (nunca falha silenciosa).
+function lerGuardado(chave, padrao){
+  try { return JSON.parse(localStorage.getItem(chave)||JSON.stringify(padrao)); }
+  catch { setTimeout(()=>toast("Dados salvos estavam corrompidos e foram reiniciados."),0); return padrao; }
+}
+const qty = lerGuardado(LS_QTY,{});
+let custom = lerGuardado(LS_CUSTOM,[]);
 let filter="todos", query="", onlyCounted=false;
 
 const $=s=>document.querySelector(s);
 const allWines=()=>[...WINES, ...custom];
-const save=()=>{localStorage.setItem(LS_QTY,JSON.stringify(qty));localStorage.setItem(LS_CUSTOM,JSON.stringify(custom));};
+const save=()=>{try{localStorage.setItem(LS_QTY,JSON.stringify(qty));localStorage.setItem(LS_CUSTOM,JSON.stringify(custom));}catch{toast("Não foi possível salvar no aparelho (armazenamento cheio?). A contagem segue na tela.");}};
 const getQty=id=>Math.max(0,parseInt(qty[id]||0,10)||0);
 function setQty(id,v){v=Math.max(0,Math.min(9999,parseInt(v,10)||0));if(v===0)delete qty[id];else qty[id]=v;save();render();}
 
