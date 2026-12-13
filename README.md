@@ -1,4 +1,6 @@
-# Contagem de Vinhos Argentinos 🍷
+# Contagem de Vinhos Argentinos
+
+<p align="center"><img src="icon.svg" alt="Logo da Contagem de Vinhos: garrafa angular em cobre sobre grafite, com marcas de contagem no corpo" width="160"></p>
 
 Contagem de garrafas de vinho pelo celular, com exportação para planilha. Sem cadastro, sem servidor: abre e conta.
 
@@ -18,6 +20,7 @@ Site estático mobile-first com a lista de vinhos do menu já carregada:
 - **Exportar Excel** baixa a planilha com vinho e quantidade (com linha de TOTAL); **CSV** exporta o mesmo conteúdo. Se a biblioteca de Excel estiver indisponível offline, cai para CSV e avisa.
 - Dá para **adicionar um vinho que não está no menu** pelo formulário no fim da lista.
 - A contagem fica **salva no aparelho** (localStorage), mesmo fechando a página; **Zerar** apaga tudo (com confirmação).
+- **Visual:** padrão da Casium (grafite + cobre, sem azul) com o padrão de componentes dos espaços — cartões de raio 14, chips, etiquetas mono, tema claro/escuro seguindo o sistema, safe areas e alvos de toque de 48px. Logo própria (garrafa angular com marcas de contagem e o nó da Casium) em `icon.svg` (+ `icon-maskable.svg`); ícone, favicon, header e manifest usam a mesma logo.
 
 ## Como usar
 
@@ -29,7 +32,7 @@ Site estático mobile-first com a lista de vinhos do menu já carregada:
 
 HTML · CSS · JavaScript (arquivo único, sem framework) · localStorage · GitHub Pages
 
-Arquivos: `index.html` (o app inteiro) + `manifest.webmanifest`.
+Arquivos: `index.html` (o app inteiro), `manifest.webmanifest`, `icon.svg` e `icon-maskable.svg`.
 
 ## O que aprendi
 

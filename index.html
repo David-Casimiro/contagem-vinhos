@@ -3,73 +3,108 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1e3a2f">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f1ee">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131315">
 <meta name="description" content="Contagem de garrafas de vinhos argentinos do menu — com exportação para Excel.">
 <title>Contagem de Vinhos Argentinos</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍷</text></svg>">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
+  /* Padrão visual Casium + espaços (13/12/2026): grafite + cobre, sem azul,
+     cartões surface raio 14, chips, etiquetas mono uppercase, tema claro/escuro
+     seguindo o sistema. Só desenho — lógica, textos e dados salvos intactos.
+     Sem fonte externa: IBM Plex entra se já estiver no aparelho. */
   :root{
-    --bg:#f7f1e5; --card:#fffdf7; --ink:#1e2b23; --muted:#6b6f66;
-    --green:#1e3a2f; --green2:#2c5240; --gold:#b9975b; --line:#e6ddc9;
-    --red:#7a1f2b; --radius:14px;
+    color-scheme:light dark;
+    --bg:#f2f1ee; --surface:#ffffff; --surface-alt:#e9e7e2;
+    --text:#1d1d20; --dim:#55534e; --border:#d8d5cd;
+    --accent:#a05e2c; --accent-bright:#c07f3e; --accent-soft:#f0e2cf;
+    --on-accent:#1c130a; --graphite:#17171a;
+    --on-dark:#ece9e2; --on-dark-2:#a9a49a; --copper-on-dark:#e8b07d;
+    --danger:#b91c1c; --danger-on-dark:#f87171; --focus:#a05e2c;
+    --radius:14px;
+    --shadow:0 1px 2px rgb(23 23 26 / .06),0 8px 24px rgb(23 23 26 / .06);
+    --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+    --safe-l:env(safe-area-inset-left,0px); --safe-r:env(safe-area-inset-right,0px);
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --bg:#131315; --surface:#1c1c1f; --surface-alt:#232326;
+      --text:#ece9e2; --dim:#a9a49a; --border:#33322f;
+      --accent:#cf8a4b; --accent-bright:#e0a05e; --accent-soft:#3a2c1e;
+      --danger:#f87171; --focus:#e0a05e;
+      --shadow:0 1px 2px rgb(0 0 0 / .35),0 8px 24px rgb(0 0 0 / .3);
+    }
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
-  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:170px}
-  header{background:var(--green);color:#f7f1e5;padding:22px 16px 18px;text-align:center;border-bottom:3px solid var(--gold)}
-  header h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:.18em;font-size:30px}
-  header p{margin:6px 0 0;letter-spacing:.35em;font-size:11px;opacity:.85;text-transform:uppercase}
-  header .date{margin-top:10px;font-size:13px;opacity:.85;letter-spacing:0}
-  .wrap{max-width:760px;margin:0 auto;padding:14px 14px 0}
-  .search{width:100%;height:52px;border:1.5px solid var(--line);border-radius:12px;padding:0 16px;font-size:17px;background:#fff;outline:none}
-  .search:focus{border-color:var(--green)}
+  body{margin:0;font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;touch-action:manipulation;padding-bottom:176px}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:760px;margin:0 auto;padding:calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) 4px calc(16px + var(--safe-l))}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+  .brandMark{width:48px;height:48px;border-radius:12px;flex:none}
+  header h1{margin:0;line-height:1.1;min-width:0}
+  header h1 strong{display:block;font-size:1.02rem;font-weight:700;letter-spacing:.18em}
+  header h1 span{display:block;font-family:var(--mono);font-size:.64rem;font-weight:500;letter-spacing:.32em;text-transform:uppercase;color:var(--accent);margin-top:4px}
+  header .date{font-size:.78rem;color:var(--dim);text-align:right;line-height:1.4}
+  .wrap{max-width:760px;margin:0 auto;padding:12px calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l))}
+  .search{width:100%;height:52px;border:1.5px solid var(--border);border-radius:12px;padding:0 16px;font-size:17px;background:var(--surface);color:var(--text);outline:none}
+  .search::placeholder{color:var(--dim)}
+  .search:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 4px;-webkit-overflow-scrolling:touch}
-  .chip{flex:0 0 auto;min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:15px;font-weight:600;cursor:pointer}
-  .chip.active{background:var(--green);color:#fff}
-  .row-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 2px 0;font-size:14px;color:var(--muted)}
-  .row-tools label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}
-  .row-tools input{width:20px;height:20px;accent-color:var(--green)}
-  #count-label{font-weight:600;color:var(--ink)}
-  .wine{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-top:10px;display:flex;gap:12px;align-items:center}
-  .wine.counted{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  .chip{flex:0 0 auto;min-height:48px;padding:0 18px;border-radius:999px;border:1.5px solid var(--accent);background:var(--surface);color:var(--accent);font-size:15px;font-weight:600;cursor:pointer}
+  .chip.active{background:var(--accent-bright);border-color:var(--accent-bright);color:var(--on-accent)}
+  .row-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 2px 0;font-size:14px;color:var(--dim)}
+  .row-tools label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:48px}
+  .row-tools input{width:22px;height:22px;accent-color:var(--accent)}
+  #count-label{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .wine{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin-top:10px;display:flex;gap:12px;align-items:center}
+  .wine.counted{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--shadow)}
   .wine-info{flex:1;min-width:0}
   .wine-name{font-weight:700;font-size:16px;line-height:1.25}
-  .wine-meta{font-size:13px;color:var(--muted);margin-top:3px}
-  .wine-sub{font-size:13px;font-weight:700;color:var(--green);margin-top:3px}
+  .wine-meta{font-family:var(--mono);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:4px}
+  .wine-sub{font-size:13px;font-weight:700;color:var(--accent);margin-top:3px}
   .wine-sub:empty{display:none}
-  .stepper{display:flex;align-items:center;gap:2px;flex:0 0 auto}
-  .stepper button{width:48px;height:48px;border-radius:12px;border:1.5px solid var(--green);background:#fff;color:var(--green);font-size:24px;font-weight:700;cursor:pointer;line-height:1}
-  .stepper button:active{background:var(--green);color:#fff}
-  .stepper button.plus{background:var(--green);color:#fff}
-  .stepper input{width:56px;height:48px;text-align:center;font-size:18px;font-weight:700;border:1.5px solid var(--line);border-radius:12px;background:#fff}
-  .empty{padding:28px 12px;text-align:center;color:var(--muted)}
-  details.add{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
-  details.add summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
-  details.add form{display:grid;gap:10px;margin-top:12px}
-  details.add input,details.add select{height:48px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;width:100%}
-  .btn{height:52px;border-radius:12px;border:0;font-size:16px;font-weight:700;cursor:pointer;padding:0 18px}
-  .btn-primary{background:var(--green);color:#fff;width:100%}
-  .btn-ghost{background:#fff;border:1.5px solid var(--green);color:var(--green)}
-  .hint{font-size:13px;color:var(--muted);line-height:1.5;margin:14px 2px 0}
-  footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--gold);padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.12)}
+  .stepper{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+  .stepper button{width:48px;height:48px;border-radius:12px;border:1.5px solid var(--accent);background:var(--surface);color:var(--accent);font-size:24px;font-weight:700;cursor:pointer;line-height:1}
+  .stepper button:active{background:var(--accent-soft)}
+  .stepper button.plus{background:var(--accent-bright);border-color:var(--accent-bright);color:var(--on-accent)}
+  .stepper button.plus:active{background:var(--accent)}
+  .stepper input{width:56px;height:48px;text-align:center;font-size:18px;font-weight:700;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text)}
+  .empty{padding:28px 12px;text-align:center;color:var(--dim)}
+  details.add{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:6px 14px 14px}
+  details.add summary{font-weight:700;cursor:pointer;min-height:48px;display:flex;align-items:center}
+  details.add form{display:grid;gap:10px;margin-top:6px}
+  details.add input,details.add select{height:48px;border:1.5px solid var(--border);border-radius:10px;padding:0 12px;font-size:16px;width:100%;background:var(--surface);color:var(--text)}
+  .btn{min-height:52px;border-radius:12px;border:0;font-size:16px;font-weight:700;cursor:pointer;padding:0 18px}
+  .btn-primary{background:var(--accent-bright);color:var(--on-accent);width:100%}
+  .hint{font-size:13px;color:var(--dim);line-height:1.55;margin:14px 2px 0}
+  footer{position:fixed;left:0;right:0;bottom:0;background:rgb(23 23 26 / .94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--on-dark);border-top:1px solid #33322f;padding:12px calc(14px + var(--safe-r)) calc(12px + var(--safe-b)) calc(14px + var(--safe-l));box-shadow:0 -4px 18px rgb(0 0 0 / .25)}
   footer .inner{max-width:760px;margin:0 auto}
   .totals{display:flex;justify-content:space-between;gap:8px;text-align:center;margin-bottom:10px}
-  .totals b{display:block;font-size:19px}
-  .totals span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .totals b{display:block;font-size:19px;color:var(--on-dark)}
+  .totals span{font-family:var(--mono);font-size:.64rem;color:var(--on-dark-2);text-transform:uppercase;letter-spacing:.14em}
   .actions{display:flex;gap:8px}
   .actions .btn{flex:1}
-  .actions .btn.danger{background:#fff;border:1.5px solid #b3261e;color:#b3261e;flex:0 0 auto}
-  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:170px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center;z-index:10}
+  .actions .btn-primary{background:#e0a05e;color:var(--on-accent)}
+  .actions .btn-ghost{background:transparent;border:1.5px solid var(--copper-on-dark);color:var(--copper-on-dark)}
+  .actions .btn.danger{background:transparent;border:1.5px solid var(--danger-on-dark);color:var(--danger-on-dark);flex:0 0 auto}
+  footer :focus-visible{outline-color:#e0a05e}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(176px + var(--safe-b));background:var(--graphite);color:var(--on-dark);border:1px solid #33322f;padding:12px 18px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center;z-index:10}
   #toast.show{opacity:1}
-  @media(min-width:700px){body{padding-bottom:150px} header h1{font-size:36px}}
+  @media(min-width:700px){body{padding-bottom:156px} header h1 strong{font-size:1.2rem}}
+  @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
 <header>
-  <h1>CONTAGEM DE VINHOS</h1>
-  <p>Vinhos Argentinos</p>
+  <div class="brand">
+    <img class="brandMark" src="icon.svg" alt="" width="48" height="48">
+    <h1><strong>CONTAGEM DE VINHOS</strong><span>Vinhos Argentinos</span></h1>
+  </div>
   <div class="date" id="today"></div>
 </header>
 
