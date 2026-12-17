@@ -1,6 +1,6 @@
 /* Contagem de Vinhos — smoke test estático (node test-smoke.cjs).
  * Não prova o uso real no celular; prova estrutura, padrão visual Casium,
- * chaves de dados salvos intactas e que nenhum preço/valor voltou ao site. */
+ * chaves de dados salvos intactas e os 11 vinhos/valores de 17/12/2026. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,10 +31,24 @@ check('chaves localStorage intactas',
   script.includes('LS_QTY="contagem-vinhos-v1-qty"') &&
   script.includes('LS_CUSTOM="contagem-vinhos-v1-custom"'));
 
-/* Regra dura (10/12/2026): nenhum preço/valor no site nem no README */
+/* Lista atual (17/12/2026): exatamente 11 vinhos, com os valores dados */
 const tudo = html + readme + JSON.stringify(manifest);
-check('sem preço/valor (R$, preço, valor)',
-  !/R\$|pre[çc]o|\bvalor(es)?\b/i.test(tudo));
+const esperado = [
+  ['Alma Negra', 450], ['Angélica Cabernet Sauvignon', 290],
+  ['Angélica Chardonnay', 290], ['Angélica Malbec', 310],
+  ['Cordeiro', 130], ['DV Cabernet Malbec', 260],
+  ['DV Malbec-Malbec', 320], ['El Enemigo Malbec', 360],
+  ['Luigi Bosca Malbec', 260], ['Nicolás Catena Bonarda', 570],
+  ['Rutini Cabernet Malbec', 320],
+];
+const lista = script.match(/const WINES = \[([\s\S]*?)\]\.map/)[1];
+const entradas = [...lista.matchAll(/\["[^"]+","([^"]+)","(?:tinto|branco)",(\d+)\]/g)]
+  .map((m) => [m[1], Number(m[2])]);
+check('11 vinhos com nomes e valores exatos',
+  JSON.stringify(entradas) === JSON.stringify(esperado));
+check('valor exibido, subtotal, total e exportação com valores',
+  html.includes('id="total-value"') && script.includes('brl(n*priceOf(w))') &&
+  script.includes('"Valor (R$)"') && script.includes('Subtotal:getQty(w.id)*priceOf(w)'));
 
 /* Padrão Casium + espaços: tokens, temas, sem azul/verde antigo */
 check('tokens Casium claro/escuro',

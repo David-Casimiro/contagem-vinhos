@@ -12,12 +12,12 @@ Contar garrafa por garrafa de uma lista longa de vinhos, no meio da operação, 
 
 ## A solução
 
-Site estático mobile-first com a lista de vinhos do menu já carregada:
+Site estático mobile-first com os 11 vinhos atuais da adega e seus valores já carregados (atualizado em 17/12/2026):
 
 - Toque em **+** para cada garrafa contada (ou digite a quantidade).
-- **Busca e filtros** (Tintos / Brancos / Rosés / Blend) para achar o vinho rápido.
-- Rodapé com o total de garrafas e quantos vinhos foram contados.
-- **Exportar Excel** baixa a planilha com vinho e quantidade (com linha de TOTAL); **CSV** exporta o mesmo conteúdo. Se a biblioteca de Excel estiver indisponível offline, cai para CSV e avisa.
+- **Busca e filtros** (Tintos / Brancos) para achar o vinho rápido. Cada vinho mostra o valor unitário e, ao contar, o subtotal.
+- Rodapé com o total de garrafas, quantos vinhos foram contados e o **valor total**.
+- **Exportar Excel** baixa a planilha com vinho, quantidade, valor e subtotal (com linha de TOTAL); **CSV** exporta o mesmo conteúdo. Se a biblioteca de Excel estiver indisponível offline, cai para CSV e avisa.
 - Dá para **adicionar um vinho que não está no menu** pelo formulário no fim da lista.
 - A contagem fica **salva no aparelho** (localStorage), mesmo fechando a página; **Zerar** apaga tudo (com confirmação).
 - **Visual:** padrão da Casium (grafite + cobre, sem azul) com o padrão de componentes dos espaços — cartões de raio 14, chips, etiquetas mono, tema claro/escuro seguindo o sistema, safe areas e alvos de toque de 48px. Logo própria (garrafa angular com marcas de contagem e o nó da Casium) em `icon.svg` (+ `icon-maskable.svg`); ícone, favicon, header e manifest usam a mesma logo.
@@ -41,5 +41,5 @@ Arquivos: `index.html` (o app inteiro), `manifest.webmanifest`, `icon.svg` e `ic
 
 ## Limitações honestas
 
-- A lista é a de um menu específico; outro menu pede editar a lista no código.
+- A lista é a atual da adega (11 vinhos); mudar vinhos ou valores pede editar a lista no código.
 - Os dados ficam só no aparelho (localStorage): trocar de celular não leva a contagem junto.
