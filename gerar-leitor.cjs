@@ -1,6 +1,9 @@
 /* Gera leitor.html a partir de leitor.js (fonte única do bookmarklet).
  * Uso: node gerar-leitor.cjs
- * O href javascript: é o leitor.js inteiro codificado — sem lógica duplicada. */
+ * O href javascript: é o leitor.js inteiro codificado — sem lógica duplicada.
+ * O código vai dentro de um IIFE (void(()=>{ ... })();): sem isso, o
+ * `const LeitorVinhos` cairia no escopo global da página e o segundo clique
+ * no favorito lançaria erro de redeclaração, sem acontecer nada. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +15,7 @@ const fonte = fs.readFileSync(path.join(root, 'leitor.js'), 'utf8');
 const enxuta = fonte
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .split('\n').map((linha) => linha.trim()).filter(Boolean).join('\n');
-const bookmarklet = 'javascript:' + encodeURIComponent(enxuta);
+const bookmarklet = 'javascript:' + encodeURIComponent(`void(()=>{\n${enxuta}\n})();`);
 
 const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -53,6 +56,7 @@ const html = `<!DOCTYPE html>
     </ol>
     <p><a class="arrastar" href="${bookmarklet}">Contar vinhos</a></p>
     <p class="aviso">Chrome é a <b>Adega Berne</b> e Brave é a <b>Lacavi</b> — instale nos dois. Se arrastar não funcionar, clique com o botão direito no botão, copie o endereço do link e crie um favorito manual colando esse endereço.</p>
+    <p class="aviso"><b>Já tinha instalado?</b> Apague o favorito antigo e arraste este botão novo uma vez em cada navegador (a versão antiga só funcionava no primeiro clique). Depois disso, pode clicar no favorito quantas vezes quiser, sem arrastar de novo.</p>
   </section>
 
   <section class="card">

@@ -106,6 +106,7 @@ check('leitor.html embute o leitor.js enxuto e válido', () => {
   const html = fs.readFileSync(path.join(__dirname, 'leitor.html'), 'utf8');
   const href = html.match(/href="(javascript:[^"]+)"/)[1];
   const codigo = decodeURIComponent(href.slice('javascript:'.length));
+  assert.ok(codigo.startsWith('void(()=>{'), 'bookmarklet precisa ir num IIFE, sem const global');
   assert.ok(codigo.includes('LeitorVinhos'));
   assert.ok(codigo.includes('KIT 03'));
   assert.ok(!codigo.includes('Fonte única'));
@@ -142,6 +143,61 @@ check('DOM fake: quantidade/SKU/status vêm do card do próprio pedido', () => {
   const r = leitor.contarPedidos(pedidos);
   assert.strictEqual(r.totalGarrafas, 6);
   assert.strictEqual(r.devolucoes.length, 1);
+});
+
+/* Execução repetida: clicar no favorito duas vezes na mesma página não pode
+ * lançar erro de redeclaração de const (bug da primeira versão). Roda o
+ * bookmarklet gerado, decodificado, duas vezes no mesmo contexto vm com um
+ * fake mínimo de página contendo um pedido (caixa com 6 = 6 garrafas). */
+check('bookmarklet roda duas vezes seguidas na mesma página', () => {
+  const vm = require('vm');
+  const html = fs.readFileSync(path.join(__dirname, 'leitor.html'), 'utf8');
+  const href = html.match(/href="(javascript:[^"]+)"/)[1];
+  const codigo = decodeURIComponent(href.slice('javascript:'.length));
+
+  const link = {
+    href: 'https://produto.mercadolivre.com.br/MLB-ficticio',
+    innerText: 'Vinho Dv Catena Cabernet Malbec Argentino 750ml Cx 6 Und',
+    parentElement: null,
+  };
+  const card = {
+    innerText: '1 unidade SKU: dvcai Etiqueta pronta para impressão',
+    parentElement: null,
+    querySelectorAll: () => [link],
+  };
+  link.parentElement = card;
+
+  const paineis = [];
+  let painelAtual = null;
+  const doc = {
+    body: {
+      innerText: 'Próximos dias\n1 vendas',
+      appendChild(el) { painelAtual = el; paineis.push(el); },
+    },
+    querySelectorAll: () => [link],
+    getElementById: (id) => (painelAtual && painelAtual.id === id && !painelAtual.removido ? painelAtual : null),
+    createElement: () => {
+      const stubs = {};
+      return {
+        id: '', style: {}, innerHTML: '', removido: false,
+        remove() { this.removido = true; },
+        querySelector(sel) { return stubs[sel] || (stubs[sel] = { onclick: null, onchange: null, value: 'Adega Berne', textContent: '' }); },
+      };
+    },
+  };
+  const contexto = vm.createContext({
+    document: doc,
+    localStorage: { getItem: () => null, setItem: () => {} },
+    navigator: {},
+    console,
+  });
+
+  vm.runInContext(codigo, contexto); /* 1º clique */
+  vm.runInContext(codigo, contexto); /* 2º clique: sem redeclaração */
+  assert.strictEqual(paineis.length, 2);
+  assert.ok(paineis[0].removido, 'painel anterior é removido ao reler');
+  assert.ok(paineis[0].innerHTML.includes('Total: 6 garrafa(s)'));
+  assert.ok(paineis[1].innerHTML.includes('Total: 6 garrafa(s)'));
 });
 
 console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);

@@ -26,9 +26,9 @@ Site estático mobile-first com os 11 vinhos atuais da adega e seus valores já 
 
 Como a exportação de Excel do Mercado Livre é muito demorada, o **leitor de tela** conta as garrafas direto na página de Vendas já aberta e logada: um favorito/bookmarklet “Contar vinhos” lê os cards de pedido (título, SKU, quantidade e status), explode os kits cadastrados, ignora devoluções e produtos que não são vinho, e mostra a quantidade de cada garrafa por adega (Chrome = Adega Berne, Brave = Lacavi), com botão para copiar o resumo. Leitura 100% local no navegador: sem login novo, sem API, sem enviar dados para fora e sem alterar pedidos. Título não reconhecido aparece à parte para conferir na mão.
 
-- **Instalar/usar:** https://david-casimiro.github.io/contagem-vinhos/leitor.html
+- **Instalar/usar:** https://david-casimiro.github.io/contagem-vinhos/leitor.html — arrastar o botão para a barra de favoritos uma vez em cada navegador; depois clicar no favorito na página de Vendas quantas vezes quiser. Quem instalou a primeira versão precisa apagar o favorito antigo e arrastar o novo (a antiga só funcionava no primeiro clique, por redeclaração de `const` no escopo global; o bookmarklet agora vai encapsulado num IIFE).
 - **Fonte única:** `leitor.js`; `node gerar-leitor.cjs` gera `leitor.html` com o bookmarklet embutido (mesma lógica, sem duplicação).
-- **Testes:** `node test-leitor.cjs` (fixtures dos títulos reais: Berne amanhã = 19 garrafas, Lacavi amanhã = 10, devolução fora da conta, quantidade multiplicando).
+- **Testes:** `node test-leitor.cjs` (fixtures dos títulos reais: Berne amanhã = 19 garrafas, Lacavi amanhã = 10, devolução fora da conta, quantidade multiplicando, bookmarklet executado duas vezes seguidas na mesma página sem erro).
 
 ## Como usar
 
