@@ -41,12 +41,20 @@ const html = `<!DOCTYPE html>
   code{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:1px 6px}
   a{color:var(--accent);font-weight:700}
   .aviso{color:var(--dim);font-size:14px}
+  nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+  nav a{min-height:48px;display:inline-flex;align-items:center;padding:0 18px;border:1.5px solid var(--border);border-radius:999px;color:var(--text);text-decoration:none;font-weight:700;background:var(--surface)}
+  nav a[aria-current="page"]{background:var(--accent-bright);color:var(--on-accent);border-color:transparent}
 </style>
 </head>
 <body>
 <main class="wrap">
   <h1>LEITOR DE TELA</h1>
   <p class="sub">Conta as garrafas direto na página de Vendas do Mercado Livre — sem baixar Excel, sem login novo. A leitura é local, no seu navegador: nada é enviado para fora e nenhum pedido é alterado.</p>
+  <nav>
+    <a href="./">Contagem</a>
+    <a href="leitor.html" aria-current="page">Leitor</a>
+    <a href="totais.html">Totais</a>
+  </nav>
 
   <section class="card">
     <h2>Instalar (uma vez, em cada navegador)</h2>
@@ -63,8 +71,10 @@ const html = `<!DOCTYPE html>
     <h2>Usar</h2>
     <ol>
       <li>Abra a lista de <b>Vendas</b> do Mercado Livre já filtrada para o dia (ex.: pedidos para amanhã) e role até o fim para carregar todos os pedidos.</li>
-      <li>Clique no favorito <b>Contar vinhos</b>.</li>
-      <li>Confira a adega no painel (Berne ou Lacavi — ele lembra da última vez), veja a quantidade de cada garrafa e toque em <b>Copiar resumo</b> para colar onde quiser.</li>
+      <li>Clique no favorito <b>Contar vinhos</b> e confira a adega no painel (Berne ou Lacavi — ele lembra da última vez).</li>
+      <li>Toque em <b>Somar esta página ao total</b>. O Mercado Livre mostra até 50 pedidos por página: se houver mais, vá à próxima página, clique no favorito de novo e some de novo — o total acumula, e somar a mesma página duas vezes não duplica.</li>
+      <li>Terminou? Toque em <b>Enviar para o site</b> para ver o total na aba <a href="totais.html">Totais</a>, ou em <b>Copiar resumo</b> para colar onde quiser.</li>
+      <li>Para começar uma contagem nova, toque em <b>Zerar total acumulado</b> no painel.</li>
     </ol>
     <p class="aviso">Devoluções ficam fora da conta e aparecem listadas à parte. Título que o leitor não reconhecer também aparece à parte, para conferir na mão — ele nunca inventa composição. Se a página mostrar mais vendas do que pedidos lidos, o painel avisa para rolar até o fim e reler.</p>
   </section>

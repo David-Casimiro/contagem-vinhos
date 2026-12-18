@@ -26,9 +26,11 @@ Site estático mobile-first com os 11 vinhos atuais da adega e seus valores já 
 
 Como a exportação de Excel do Mercado Livre é muito demorada, o **leitor de tela** conta as garrafas direto na página de Vendas já aberta e logada: um favorito/bookmarklet “Contar vinhos” lê os cards de pedido (título, SKU, quantidade e status), explode os kits cadastrados, ignora devoluções e produtos que não são vinho, e mostra a quantidade de cada garrafa por adega (Chrome = Adega Berne, Brave = Lacavi), com botão para copiar o resumo. Leitura 100% local no navegador: sem login novo, sem API, sem enviar dados para fora e sem alterar pedidos. Título não reconhecido aparece à parte para conferir na mão.
 
-- **Instalar/usar:** https://david-casimiro.github.io/contagem-vinhos/leitor.html — arrastar o botão para a barra de favoritos uma vez em cada navegador; depois clicar no favorito na página de Vendas quantas vezes quiser. Quem instalou a primeira versão precisa apagar o favorito antigo e arrastar o novo (a antiga só funcionava no primeiro clique, por redeclaração de `const` no escopo global; o bookmarklet agora vai encapsulado num IIFE).
-- **Fonte única:** `leitor.js`; `node gerar-leitor.cjs` gera `leitor.html` com o bookmarklet embutido (mesma lógica, sem duplicação).
-- **Testes:** `node test-leitor.cjs` (fixtures dos títulos reais: Berne amanhã = 19 garrafas, Lacavi amanhã = 10, devolução fora da conta, quantidade multiplicando, bookmarklet executado duas vezes seguidas na mesma página sem erro).
+- **Instalar/usar:** https://david-casimiro.github.io/contagem-vinhos/leitor.html — arrastar o botão para a barra de favoritos uma vez em cada navegador; depois clicar no favorito na página de Vendas quantas vezes quiser. Quem instalou uma versão anterior precisa apagar o favorito antigo e arrastar o novo (a primeira só funcionava no primeiro clique, por redeclaração de `const` no escopo global; o bookmarklet agora vai encapsulado num IIFE).
+- **Acumulador (mais de 50 pedidos):** o Mercado Livre mostra até 50 pedidos por página. No painel, “Somar esta página ao total” acumula por adega no navegador (Berne no Chrome, Lacavi no Brave), com deduplicação pelo número do pedido — somar a mesma página de novo não duplica. Fluxo: somar a página, ir à próxima, clicar no favorito, somar de novo. “Zerar total acumulado” (com confirmação) começa uma contagem nova. Devoluções e não reconhecidos nunca entram no acumulado.
+- **Aba Totais:** https://david-casimiro.github.io/contagem-vinhos/totais.html — o botão “Enviar para o site” do painel abre a aba levando só adega, quantidades por garrafa, nº de pedidos e data/hora (nenhum dado de comprador/pedido/conta); a página salva e mostra Berne, Lacavi e o total das duas. Como o site é estático e cada navegador guarda o seu total, o Chrome recebe direto a Berne e o Brave, a Lacavi; para juntar as duas num navegador só, cola-se na aba Totais o resumo copiado da outra adega. Não há sincronização automática entre navegadores sem backend.
+- **Fonte única:** `leitor.js`; `node gerar-leitor.cjs` gera `leitor.html` com o bookmarklet embutido (mesma lógica, sem duplicação). A aba Totais usa `totais.html` + `totais.js`.
+- **Testes:** `node test-leitor.cjs` (fixtures dos títulos reais: Berne amanhã = 19 garrafas, Lacavi amanhã = 10, devolução fora da conta, quantidade multiplicando, bookmarklet executado duas vezes seguidas na mesma página sem erro, acumulador somando páginas sem duplicar e zerando, aba Totais combinando hash + resumo colado = 29).
 
 ## Como usar
 
@@ -40,7 +42,7 @@ Como a exportação de Excel do Mercado Livre é muito demorada, o **leitor de t
 
 HTML · CSS · JavaScript (arquivo único, sem framework) · localStorage · GitHub Pages
 
-Arquivos: `index.html` (o app inteiro), `leitor.html` + `leitor.js` + `gerar-leitor.cjs` (leitor de tela), `manifest.webmanifest`, `icon.svg` e `icon-maskable.svg`.
+Arquivos: `index.html` (o app inteiro), `leitor.html` + `leitor.js` + `gerar-leitor.cjs` (leitor de tela), `totais.html` + `totais.js` (aba Totais por adega), `manifest.webmanifest`, `icon.svg` e `icon-maskable.svg`.
 
 ## O que aprendi
 

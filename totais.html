@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131315">
+<meta name="description" content="Totais de garrafas por adega: Adega Berne, Lacavi e o total das duas.">
+<title>Totais — Contagem de Vinhos</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  :root{color-scheme:light dark;--bg:#f2f1ee;--surface:#fff;--text:#1d1d20;--dim:#55534e;--border:#d8d5cd;--accent:#a05e2c;--accent-bright:#c07f3e;--on-accent:#1c130a;--radius:14px;--shadow:0 1px 2px rgb(23 23 26/.06),0 8px 24px rgb(23 23 26/.06)}
+  @media(prefers-color-scheme:dark){:root{--bg:#131315;--surface:#1c1c1f;--text:#ece9e2;--dim:#a9a49a;--border:#33322f;--accent:#cf8a4b;--accent-bright:#e0a05e;--shadow:0 1px 2px rgb(0 0 0/.35),0 8px 24px rgb(0 0 0/.3)}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+  .wrap{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:1.35rem;letter-spacing:.08em;margin:8px 0 4px}
+  .sub{color:var(--dim);margin:0 0 16px}
+  nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+  nav a{min-height:48px;display:inline-flex;align-items:center;padding:0 18px;border:1.5px solid var(--border);border-radius:999px;color:var(--text);text-decoration:none;font-weight:700;background:var(--surface)}
+  nav a[aria-current="page"]{background:var(--accent-bright);color:var(--on-accent);border-color:transparent}
+  .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+  .card h2{margin:0 0 2px;font-size:1.05rem;letter-spacing:.04em}
+  .quando{color:var(--dim);font-size:14px;margin:0 0 10px}
+  table{width:100%;border-collapse:collapse}
+  td{padding:7px 8px;border-bottom:1px solid var(--border)}
+  td.qtd{text-align:right;font-weight:700}
+  .total{font-size:20px;font-weight:800;margin:14px 0 0}
+  .vazio{color:var(--dim)}
+  textarea{width:100%;min-height:120px;border:1.5px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);padding:12px;font:inherit}
+  button{min-height:52px;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;padding:0 20px}
+  .primario{background:var(--accent-bright);color:var(--on-accent);border:0}
+  .secundario{background:transparent;border:1.5px solid var(--accent);color:var(--accent)}
+  .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .aviso{color:var(--accent);min-height:24px;margin:10px 0 0}
+  .explicacao{color:var(--dim);font-size:15px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>TOTAIS POR ADEGA</h1>
+  <p class="sub">Quantidade de cada garrafa na Adega Berne, na Lacavi e nas duas juntas.</p>
+  <nav>
+    <a href="./">Contagem</a>
+    <a href="leitor.html">Leitor</a>
+    <a href="totais.html" aria-current="page">Totais</a>
+  </nav>
+
+  <div class="grade" id="grade"></div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>Juntar a outra adega aqui</h2>
+    <p class="explicacao">Cada navegador guarda o seu total: o Chrome recebe direto a Adega Berne e o Brave, a Lacavi — eles não se falam sozinhos. Para ver as duas juntas neste navegador, copie o resumo no painel do leitor da outra adega e cole aqui.</p>
+    <label for="colar" style="display:block;margin:10px 0 6px;font-weight:700">Colar total da outra adega</label>
+    <textarea id="colar" placeholder="Cole aqui o resumo copiado pelo botão “Copiar resumo” do leitor…"></textarea>
+    <div class="acoes">
+      <button class="primario" id="adicionar">Adicionar total colado</button>
+      <button class="secundario" id="limpar">Limpar totais</button>
+    </div>
+    <p class="aviso" id="aviso" role="status"></p>
+  </section>
+</main>
+<script src="totais.js"></script>
+<script>
+(function () {
+  'use strict';
+  var aviso = document.getElementById('aviso');
+  var recebido = TotaisVinhos.lerHash(location.hash);
+  if (recebido) {
+    TotaisVinhos.registrar(localStorage, recebido);
+    history.replaceState(null, '', location.pathname);
+    aviso.textContent = 'Total da ' + recebido.adega + ' recebido e salvo neste navegador.';
+  } else if (location.hash.indexOf('#dados=') === 0) {
+    history.replaceState(null, '', location.pathname);
+    aviso.textContent = 'Os dados recebidos não eram válidos e foram ignorados.';
+  }
+
+  function escapar(t) {
+    return String(t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function tabela(porVinho) {
+    var linhas = Object.entries(porVinho)
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); })
+      .map(function (par) { return '<tr><td>' + escapar(par[0]) + '</td><td class="qtd">' + par[1] + '</td></tr>'; })
+      .join('');
+    return linhas ? '<table>' + linhas + '</table>' : '<p class="vazio">Nenhum total recebido ainda.</p>';
+  }
+  function quando(iso) {
+    if (!iso) return 'sem atualização ainda';
+    return 'atualizado em ' + new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  }
+  function cartao(titulo, total, rodape) {
+    return '<section class="card"><h2>' + escapar(titulo) + '</h2>'
+      + '<p class="quando">' + escapar(rodape) + '</p>'
+      + tabela(total ? total.porVinho : {})
+      + '<p class="total">Total: ' + (total ? total.totalGarrafas : 0) + ' garrafa(s)</p></section>';
+  }
+  function renderizar() {
+    var totais = TotaisVinhos.carregar(localStorage);
+    var combinado = TotaisVinhos.combinar(totais);
+    document.getElementById('grade').innerHTML =
+      cartao('Adega Berne (Chrome)', totais['Adega Berne'],
+        totais['Adega Berne'] ? quando(totais['Adega Berne'].atualizadoEm) + ' · ' + totais['Adega Berne'].pedidos + ' pedido(s)' : 'sem atualização ainda')
+      + cartao('Lacavi (Brave)', totais.Lacavi,
+        totais.Lacavi ? quando(totais.Lacavi.atualizadoEm) + ' · ' + totais.Lacavi.pedidos + ' pedido(s)' : 'sem atualização ainda')
+      + cartao('Total das duas', combinado.totalGarrafas ? combinado : null,
+        combinado.pedidos + ' pedido(s) somado(s)');
+  }
+  renderizar();
+
+  document.getElementById('adicionar').onclick = function () {
+    var campo = document.getElementById('colar');
+    var total = TotaisVinhos.parseResumo(campo.value);
+    if (!total) {
+      aviso.textContent = 'Não reconheci esse texto. Cole o resumo inteiro copiado pelo leitor, com o nome da adega e as quantidades.';
+      return;
+    }
+    TotaisVinhos.registrar(localStorage, total);
+    campo.value = '';
+    aviso.textContent = 'Total da ' + total.adega + ' adicionado.';
+    renderizar();
+  };
+  document.getElementById('limpar').onclick = function () {
+    if (!confirm('Limpar os totais das duas adegas neste navegador?')) return;
+    TotaisVinhos.limpar(localStorage);
+    aviso.textContent = 'Totais limpos.';
+    renderizar();
+  };
+})();
+</script>
+</body>
+</html>

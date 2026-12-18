@@ -110,7 +110,7 @@ check('leitor.html embute o leitor.js enxuto e válido', () => {
   assert.ok(codigo.includes('LeitorVinhos'));
   assert.ok(codigo.includes('KIT 03'));
   assert.ok(!codigo.includes('Fonte única'));
-  assert.ok(href.length < 18000, `bookmarklet longo demais: ${href.length}`);
+  assert.ok(href.length < 30000, `bookmarklet longo demais: ${href.length}`);
   new Function(codigo); /* sintaxe válida */
   assert.ok(html.includes('Contar vinhos'));
 });
@@ -196,8 +196,131 @@ check('bookmarklet roda duas vezes seguidas na mesma página', () => {
   vm.runInContext(codigo, contexto); /* 2º clique: sem redeclaração */
   assert.strictEqual(paineis.length, 2);
   assert.ok(paineis[0].removido, 'painel anterior é removido ao reler');
-  assert.ok(paineis[0].innerHTML.includes('Total: 6 garrafa(s)'));
-  assert.ok(paineis[1].innerHTML.includes('Total: 6 garrafa(s)'));
+  assert.ok(paineis[0].innerHTML.includes('Total da página: 6 garrafa(s)'));
+  assert.ok(paineis[1].innerHTML.includes('Total da página: 6 garrafa(s)'));
+  assert.ok(paineis[1].innerHTML.includes('Somar esta página ao total'));
+  assert.ok(paineis[1].innerHTML.includes('Enviar para o site'));
+});
+
+/* Acumulador: somar páginas sem duplicar, separar adegas, zerar. */
+check('acumulador soma páginas, deduplica e zera', () => {
+  const comId = (id, titulo, sku, status) => ({ ...pedido(titulo, sku, 1, status), id });
+  const pagina1 = [
+    comId('b1', 'Kit Vinhos Rutine Dv Catena Alma Negra Angélica Zapata'),
+    comId('b2', 'Kit Vinhos Rutine Dv Catena Alma Negra Angélica Zapata'),
+    comId('b3', 'Kit 4 Vinhos Argentino Angélica, Enemigo, Alma E Dv Malbec', 'kit5'),
+    comId('b4', 'Kit Vinhos Argentinos Angelica Zapata Dv Catena Alma Negra'),
+    comId('b5', 'Kit 4 Vinhos Tinto Angelica, Dv Catena, El Enemigo E Alma Negra'),
+    comId('b6', 'Relógio Garmin Forerunner 165 Smartwatch'),
+    comId('b7', 'Kit Vinho Argentino Angelica, Dv Catena, El Enemigo E Alma', 'kitt4', 'Em devolução'),
+  ];
+  const pagina2 = [
+    comId('b8', 'Vinho Dv Catena Cabernet Malbec Argentino 750ml Cx 6 Und', 'dvcai'),
+    comId('b9', 'Kit Vinho Argentino Angelica, Dv Catena, El Enemigo E Alma', 'kitt4'),
+  ];
+  const memoria = new Map();
+  const storage = {
+    getItem: (k) => (memoria.has(k) ? memoria.get(k) : null),
+    setItem: (k, v) => memoria.set(k, v),
+    removeItem: (k) => memoria.delete(k),
+  };
+
+  let acum = leitor.carregarAcumulado(storage, 'Adega Berne');
+  let soma = leitor.somarAoAcumulado(acum, pagina1);
+  assert.strictEqual(soma.novos, 5);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 19);
+  assert.strictEqual(soma.acumulado.paginas, 1);
+  leitor.salvarAcumulado(storage, soma.acumulado);
+
+  acum = leitor.carregarAcumulado(storage, 'Adega Berne');
+  soma = leitor.somarAoAcumulado(acum, pagina2);
+  assert.strictEqual(soma.novos, 2);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 29);
+  assert.strictEqual(soma.acumulado.pedidos, 7);
+  assert.strictEqual(soma.acumulado.paginas, 2);
+  leitor.salvarAcumulado(storage, soma.acumulado);
+
+  /* Somar a página 1 de novo não duplica. */
+  acum = leitor.carregarAcumulado(storage, 'Adega Berne');
+  soma = leitor.somarAoAcumulado(acum, pagina1);
+  assert.strictEqual(soma.novos, 0);
+  assert.strictEqual(soma.jaEstavam, 5);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 29);
+
+  /* Lacavi não mistura com Berne. */
+  const lacavi = leitor.carregarAcumulado(storage, 'Lacavi');
+  assert.strictEqual(lacavi.totalGarrafas, 0);
+  const somaLacavi = leitor.somarAoAcumulado(lacavi, pagina2);
+  assert.strictEqual(somaLacavi.acumulado.totalGarrafas, 10);
+  leitor.salvarAcumulado(storage, somaLacavi.acumulado);
+  assert.strictEqual(leitor.carregarAcumulado(storage, 'Adega Berne').totalGarrafas, 29);
+
+  /* Zerar limpa só a adega. */
+  leitor.zerarAcumulado(storage, 'Adega Berne');
+  assert.strictEqual(leitor.carregarAcumulado(storage, 'Adega Berne').totalGarrafas, 0);
+  assert.strictEqual(leitor.carregarAcumulado(storage, 'Lacavi').totalGarrafas, 10);
+
+  /* Resumo acumulado é colável na aba Totais. */
+  const texto = leitor.resumoAcumuladoTexto(leitor.carregarAcumulado(storage, 'Lacavi'));
+  assert.ok(texto.includes('Total acumulado (2 pedido(s) em 1 página(s))'));
+  assert.ok(texto.includes('Total: 10 garrafa(s) em 2 pedido(s)'));
+});
+
+/* Aba Totais: hash do leitor + resumo colado da outra adega = 29. */
+check('totais: hash e resumo colado combinam Berne + Lacavi = 29', () => {
+  const totais = require('./totais.js');
+  const memoria = new Map();
+  const storage = {
+    getItem: (k) => (memoria.has(k) ? memoria.get(k) : null),
+    setItem: (k, v) => memoria.set(k, v),
+    removeItem: (k) => memoria.delete(k),
+  };
+  const berne = {
+    adega: 'Adega Berne', pedidos: 5, paginas: 1, totalGarrafas: 19,
+    porVinho: {
+      'DV Cabernet Malbec': 5, 'Alma Negra': 5, 'Angélica Cabernet Sauvignon': 3,
+      'Angélica Malbec': 2, 'Rutini Cabernet Malbec': 2, 'El Enemigo Malbec': 2,
+    },
+    ids: ['b1'], atualizadoEm: new Date().toISOString(),
+  };
+  const url = leitor.urlEnviarParaSite(leitor.dadosParaSite('Adega Berne', berne, null));
+  assert.ok(url.startsWith('https://david-casimiro.github.io/contagem-vinhos/totais.html#dados='));
+  assert.ok(!decodeURIComponent(url).includes('b1'), 'ids de pedido não vão para o site');
+  const recebido = totais.lerHash(url.slice(url.indexOf('#')));
+  assert.strictEqual(recebido.adega, 'Adega Berne');
+  assert.strictEqual(recebido.totalGarrafas, 19);
+  totais.registrar(storage, recebido);
+
+  const resumoLacavi = [
+    'Contagem de vinhos — Lacavi',
+    'Total acumulado (2 pedido(s) em 1 página(s))',
+    '',
+    'DV Cabernet Malbec: 7',
+    'Alma Negra: 1',
+    'Angélica Malbec: 1',
+    'El Enemigo Malbec: 1',
+    '',
+    'Total: 10 garrafa(s) em 2 pedido(s)',
+  ].join('\n');
+  const colado = totais.parseResumo(resumoLacavi);
+  assert.strictEqual(colado.adega, 'Lacavi');
+  assert.strictEqual(colado.totalGarrafas, 10);
+  assert.strictEqual(colado.pedidos, 2);
+  totais.registrar(storage, colado);
+
+  const combinado = totais.combinar(totais.carregar(storage));
+  assert.strictEqual(combinado.totalGarrafas, 29);
+  assert.deepStrictEqual(combinado.porVinho, {
+    'DV Cabernet Malbec': 12, 'Alma Negra': 6, 'Angélica Cabernet Sauvignon': 3,
+    'Angélica Malbec': 3, 'Rutini Cabernet Malbec': 2, 'El Enemigo Malbec': 3,
+  });
+
+  /* Inválidos não quebram nem inventam; limpar zera. */
+  assert.strictEqual(totais.lerHash('#dados=lixo'), null);
+  assert.strictEqual(totais.parseResumo('texto qualquer sem adega'), null);
+  assert.strictEqual(totais.parseResumo('Contagem de vinhos — Lacavi\nVinho Inventado: 99'), null);
+  totais.limpar(storage);
+  assert.deepStrictEqual(totais.carregar(storage), {});
 });
 
 console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);
