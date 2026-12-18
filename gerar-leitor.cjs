@@ -1,0 +1,75 @@
+/* Gera leitor.html a partir de leitor.js (fonte única do bookmarklet).
+ * Uso: node gerar-leitor.cjs
+ * O href javascript: é o leitor.js inteiro codificado — sem lógica duplicada. */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const root = __dirname;
+const fonte = fs.readFileSync(path.join(root, 'leitor.js'), 'utf8');
+/* Enxuga só comentários e indentação para caber num favorito;
+   a lógica continua sendo exatamente a do leitor.js. */
+const enxuta = fonte
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split('\n').map((linha) => linha.trim()).filter(Boolean).join('\n');
+const bookmarklet = 'javascript:' + encodeURIComponent(enxuta);
+
+const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131315">
+<meta name="description" content="Leitor de tela: conta as garrafas direto na página de Vendas do Mercado Livre, sem exportar Excel.">
+<title>Leitor de tela — Contagem de Vinhos</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  :root{color-scheme:light dark;--bg:#f2f1ee;--surface:#fff;--text:#1d1d20;--dim:#55534e;--border:#d8d5cd;--accent:#a05e2c;--accent-bright:#c07f3e;--on-accent:#1c130a;--radius:14px;--shadow:0 1px 2px rgb(23 23 26/.06),0 8px 24px rgb(23 23 26/.06)}
+  @media(prefers-color-scheme:dark){:root{--bg:#131315;--surface:#1c1c1f;--text:#ece9e2;--dim:#a9a49a;--border:#33322f;--accent:#cf8a4b;--accent-bright:#e0a05e;--shadow:0 1px 2px rgb(0 0 0/.35),0 8px 24px rgb(0 0 0/.3)}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+  .wrap{max-width:720px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:1.35rem;letter-spacing:.08em;margin:8px 0 4px}
+  .sub{color:var(--dim);margin:0 0 20px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-top:14px}
+  .arrastar{display:inline-flex;align-items:center;min-height:56px;padding:0 26px;border-radius:12px;background:var(--accent-bright);color:var(--on-accent);font-size:18px;font-weight:800;text-decoration:none;cursor:grab}
+  ol{margin:8px 0;padding-left:22px}
+  li{margin:8px 0}
+  code{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:1px 6px}
+  a{color:var(--accent);font-weight:700}
+  .aviso{color:var(--dim);font-size:14px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>LEITOR DE TELA</h1>
+  <p class="sub">Conta as garrafas direto na página de Vendas do Mercado Livre — sem baixar Excel, sem login novo. A leitura é local, no seu navegador: nada é enviado para fora e nenhum pedido é alterado.</p>
+
+  <section class="card">
+    <h2>Instalar (uma vez, em cada navegador)</h2>
+    <ol>
+      <li>Mostre a barra de favoritos: <code>Ctrl</code> + <code>Shift</code> + <code>B</code> (Chrome e Brave).</li>
+      <li>Arraste este botão para a barra de favoritos:</li>
+    </ol>
+    <p><a class="arrastar" href="${bookmarklet}">Contar vinhos</a></p>
+    <p class="aviso">Chrome é a <b>Adega Berne</b> e Brave é a <b>Lacavi</b> — instale nos dois. Se arrastar não funcionar, clique com o botão direito no botão, copie o endereço do link e crie um favorito manual colando esse endereço.</p>
+  </section>
+
+  <section class="card">
+    <h2>Usar</h2>
+    <ol>
+      <li>Abra a lista de <b>Vendas</b> do Mercado Livre já filtrada para o dia (ex.: pedidos para amanhã) e role até o fim para carregar todos os pedidos.</li>
+      <li>Clique no favorito <b>Contar vinhos</b>.</li>
+      <li>Confira a adega no painel (Berne ou Lacavi — ele lembra da última vez), veja a quantidade de cada garrafa e toque em <b>Copiar resumo</b> para colar onde quiser.</li>
+    </ol>
+    <p class="aviso">Devoluções ficam fora da conta e aparecem listadas à parte. Título que o leitor não reconhecer também aparece à parte, para conferir na mão — ele nunca inventa composição. Se a página mostrar mais vendas do que pedidos lidos, o painel avisa para rolar até o fim e reler.</p>
+  </section>
+
+  <p style="margin-top:20px"><a href="./">← Voltar à Contagem de Vinhos</a></p>
+</main>
+</body>
+</html>
+`;
+
+fs.writeFileSync(path.join(root, 'leitor.html'), html);
+console.log(`leitor.html gerado (${html.length} bytes, bookmarklet ${bookmarklet.length} caracteres)`);

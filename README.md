@@ -22,6 +22,14 @@ Site estático mobile-first com os 11 vinhos atuais da adega e seus valores já 
 - A contagem fica **salva no aparelho** (localStorage), mesmo fechando a página; **Zerar** apaga tudo (com confirmação).
 - **Visual:** padrão da Casium (grafite + cobre, sem azul) com o padrão de componentes dos espaços — cartões de raio 14, chips, etiquetas mono, tema claro/escuro seguindo o sistema, safe areas e alvos de toque de 48px. Logo própria (garrafa angular com marcas de contagem e o nó da Casium) em `icon.svg` (+ `icon-maskable.svg`); ícone, favicon, header e manifest usam a mesma logo.
 
+## Leitor de tela (pedidos do Mercado Livre)
+
+Como a exportação de Excel do Mercado Livre é muito demorada, o **leitor de tela** conta as garrafas direto na página de Vendas já aberta e logada: um favorito/bookmarklet “Contar vinhos” lê os cards de pedido (título, SKU, quantidade e status), explode os kits cadastrados, ignora devoluções e produtos que não são vinho, e mostra a quantidade de cada garrafa por adega (Chrome = Adega Berne, Brave = Lacavi), com botão para copiar o resumo. Leitura 100% local no navegador: sem login novo, sem API, sem enviar dados para fora e sem alterar pedidos. Título não reconhecido aparece à parte para conferir na mão.
+
+- **Instalar/usar:** https://david-casimiro.github.io/contagem-vinhos/leitor.html
+- **Fonte única:** `leitor.js`; `node gerar-leitor.cjs` gera `leitor.html` com o bookmarklet embutido (mesma lógica, sem duplicação).
+- **Testes:** `node test-leitor.cjs` (fixtures dos títulos reais: Berne amanhã = 19 garrafas, Lacavi amanhã = 10, devolução fora da conta, quantidade multiplicando).
+
 ## Como usar
 
 1. Abra o site no celular ou no computador.
@@ -32,7 +40,7 @@ Site estático mobile-first com os 11 vinhos atuais da adega e seus valores já 
 
 HTML · CSS · JavaScript (arquivo único, sem framework) · localStorage · GitHub Pages
 
-Arquivos: `index.html` (o app inteiro), `manifest.webmanifest`, `icon.svg` e `icon-maskable.svg`.
+Arquivos: `index.html` (o app inteiro), `leitor.html` + `leitor.js` + `gerar-leitor.cjs` (leitor de tela), `manifest.webmanifest`, `icon.svg` e `icon-maskable.svg`.
 
 ## O que aprendi
 
