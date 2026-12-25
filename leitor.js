@@ -380,6 +380,70 @@ const LeitorVinhos = (() => {
     return { pedidos, esperado: esperado ? parseInt(esperado[1], 10) : null, adegaDetectada };
   }
 
+  /* ---------- Varredura da página inteira ----------
+   * A lista de Vendas virtualiza/lazy-load: fora da tela o pedido pode
+   * nem estar no DOM. Então rola do topo ao fim, coletando a cada passo
+   * e deduplicando por id do pedido — independente do tamanho do monitor.
+   * env abstrai página/rolagem/espera para testar sem navegador. */
+  async function varrerPagina(env) {
+    const mapa = new Map();
+    let esperado = null;
+    let adegaDetectada = null;
+    let semNovos = 0;
+    let alturaAnterior = 0;
+    let cancelado = false;
+    const pedidosVistos = () => {
+      const numeros = new Set([...mapa.keys()].filter((id) => !id.startsWith('fp:')).map((id) => id.split(':')[0]));
+      return numeros.size || mapa.size;
+    };
+    const coletar = () => {
+      const leitura = env.ler();
+      if (leitura.esperado) esperado = leitura.esperado;
+      if (leitura.adegaDetectada) adegaDetectada = leitura.adegaDetectada;
+      let novos = 0;
+      for (const pedido of leitura.pedidos) {
+        if (!mapa.has(pedido.id)) novos += 1;
+        mapa.set(pedido.id, pedido);
+      }
+      if (env.progresso) env.progresso(pedidosVistos(), esperado);
+      return novos;
+    };
+    env.rolar(0);
+    await env.esperar(250);
+    for (let passo = 0; passo < 300; passo += 1) {
+      if (env.aguardarPausa) await env.aguardarPausa();
+      if (env.cancelado && env.cancelado()) { cancelado = true; break; }
+      const novos = coletar();
+      const posicao = env.posicao();
+      const altura = env.altura();
+      const tela = env.tela();
+      const noFim = posicao + tela >= altura - 4;
+      const atingiuEsperado = esperado !== null && pedidosVistos() >= esperado;
+      if (noFim && atingiuEsperado && passo > 0) break;
+      if (noFim) {
+        /* No fim: espera carregar mais; para quando nada novo entra
+         * e a altura não cresce por algumas rodadas seguidas. */
+        if (novos === 0 && altura === alturaAnterior) {
+          semNovos += 1;
+          if (semNovos >= (esperado && !atingiuEsperado ? 4 : 2)) break;
+        } else semNovos = 0;
+        alturaAnterior = altura;
+        await env.esperar(500);
+        continue;
+      }
+      semNovos = 0;
+      alturaAnterior = altura;
+      env.rolar(Math.min(posicao + Math.max(300, tela * 0.85), altura));
+      await env.esperar(350);
+      if (env.posicao() <= posicao + 2) {
+        semNovos += 1;
+        if (semNovos >= 3) break;
+      }
+    }
+    if (!cancelado) coletar();
+    return { pedidos: [...mapa.values()], esperado, adegaDetectada, cancelado };
+  }
+
   /* ---------- Painel ---------- */
 
   const escapar = (texto) => String(texto).replace(/[&<>"']/g,
@@ -395,7 +459,6 @@ const LeitorVinhos = (() => {
     document.getElementById('lv-painel')?.remove();
     const painel = document.createElement('div');
     painel.id = 'lv-painel';
-    painel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(19,19,21,.72);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;font-family:system-ui,Roboto,Arial,sans-serif';
     document.body.appendChild(painel);
 
     const tabela = (porVinho) => {
@@ -407,10 +470,14 @@ const LeitorVinhos = (() => {
     const botao = 'flex:1;border-radius:12px;min-height:52px;font-size:15px;font-weight:800;cursor:pointer;padding:8px';
     const primario = `${botao};background:#e0a05e;color:#1c130a;border:0`;
     const secundario = `${botao};background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d`;
+    const avisoEstilo = 'background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px';
     const terciario = 'flex:1;border-radius:10px;min-height:48px;font-size:13px;font-weight:700;cursor:pointer;padding:8px;background:transparent;border:1px solid #33322f;color:#a9a49a';
 
     let adegaManual = null;
-    const renderizar = (mensagem) => {
+    let ultimaLeitura = null;
+    const renderizar = (mensagem, leituraPrevia) => {
+      if (leituraPrevia) ultimaLeitura = leituraPrevia;
+      painel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(19,19,21,.72);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;font-family:system-ui,Roboto,Arial,sans-serif';
       let adega = 'Adega Berne';
       try { adega = localStorage.getItem('contagem-vinhos-leitor-adega') || adega; } catch { /* segue com o padrão */ }
       let corpo;
@@ -419,7 +486,7 @@ const LeitorVinhos = (() => {
       let acumulado = novoAcumulado(adega);
       let adegaDetectada = null;
       try {
-        const leitura = lerPedidosDaPagina(document);
+        const leitura = ultimaLeitura || lerPedidosDaPagina(document);
         adegaDetectada = leitura.adegaDetectada;
         /* Conta detectada manda na pré-seleção; troca manual do usuário
          * é respeitada (com aviso/confirmacão ao somar). */
@@ -428,15 +495,17 @@ const LeitorVinhos = (() => {
         acumulado = carregarAcumulado(localStorage, adega);
         pedidos = leitura.pedidos;
         resultado = contarPedidos(pedidos);
-        const aviso = leitura.esperado && resultado.lidos < leitura.esperado
-          ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">Página mostra <b>${leitura.esperado} vendas</b>, só <b>${resultado.lidos} pedido(s)</b> carregados. Role até o fim e clique em <b>Reler</b>.</p>`
-          : '';
+        const aviso = leitura.cancelado
+          ? `<p style="${avisoEstilo}">⚠️ Leitura <b>cancelada</b> — contagem parcial da página. Clique em <b>Reler</b> para ler inteira.</p>`
+          : (leitura.esperado && resultado.lidos < leitura.esperado
+            ? `<p style="${avisoEstilo}">Li a página inteira: <b>${resultado.lidos} pedido(s)</b> de <b>${leitura.esperado} vendas</b> no filtro. O resto pode estar em outra página — some esta e repita na próxima.</p>`
+            : '');
         const avisoAdega = adegaDetectada
           ? `<p style="background:#22301e;border:1px solid #7ba05b;border-radius:10px;padding:10px 12px">Conta detectada: <b>${escapar(adegaDetectada)}</b> ✓</p>`
-          : `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px"><b>Confira a adega</b> antes de somar (Chrome = Berne, Brave = Lacavi).</p>`;
+          : `<p style="${avisoEstilo}"><b>Confira a adega</b> antes de somar (Chrome = Berne, Brave = Lacavi).</p>`;
         const refAcum = acumulado.atualizadoEm || acumulado.iniciadoEm;
         const avisoData = (acumulado.pedidos > 0 && refAcum && diaSP(refAcum) !== diaSP())
-          ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">⚠️ Total acumulado de <b>${dataBR(refAcum)}</b>, não de hoje (${dataBR()}). Zere antes de somar contagem nova.</p>`
+          ? `<p style="${avisoEstilo}">⚠️ Total acumulado de <b>${dataBR(refAcum)}</b>, não de hoje (${dataBR()}). Zere antes de somar contagem nova.</p>`
           : '';
         const avisosHtml = resultado.avisos.length
           ? `<h3>Avisos — conferir (${resultado.avisos.length})</h3><ul>${resultado.avisos.map((a) => `<li>${escapar(a)}</li>`).join('')}</ul>`
@@ -479,7 +548,7 @@ const LeitorVinhos = (() => {
       </div>`;
       const avisoEl = () => painel.querySelector('#leitor-aviso');
       painel.querySelector('#leitor-fechar').onclick = () => painel.remove();
-      painel.querySelector('#leitor-reler').onclick = () => renderizar();
+      painel.querySelector('#leitor-reler').onclick = () => executar();
       painel.querySelector('#leitor-adega').onchange = (evento) => {
         adegaManual = evento.target.value;
         try { localStorage.setItem('contagem-vinhos-leitor-adega', evento.target.value); } catch { /* sem persistência, segue */ }
@@ -539,9 +608,60 @@ const LeitorVinhos = (() => {
         }
       };
     };
-    renderizar();
+
+    /* Varredura: cartão de progresso no canto (página visível rolando
+     * atrás), pausar/cancelar, e volta à posição original no fim. */
+    const estado = { pausado: false, cancelado: false };
+    const dormir = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const linkProduto = document.querySelector('a[href*="produto.mercadolivre.com.br"]');
+    let rolador = null;
+    for (let el = linkProduto && linkProduto.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 200
+        && typeof getComputedStyle === 'function'
+        && /auto|scroll/.test(getComputedStyle(el).overflowY)) { rolador = el; break; }
+    }
+    const posicaoOriginal = rolador ? rolador.scrollTop : window.scrollY;
+    painel.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;width:min(360px,calc(100vw - 32px));font-family:system-ui,Roboto,Arial,sans-serif';
+    painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #cf8a4b;border-radius:14px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
+      <p style="margin:0 0 4px;font-weight:800">Lendo a página inteira…</p>
+      <p id="leitor-progresso" style="margin:0 0 12px;color:#a9a49a">0 pedidos encontrados</p>
+      <div style="display:flex;gap:8px">
+        <button id="leitor-pausar" style="${secundario}">Pausar</button>
+        <button id="leitor-cancelar" style="${terciario}">Cancelar</button>
+      </div>
+    </div>`;
+    const progressoEl = painel.querySelector('#leitor-progresso');
+    const pausarEl = painel.querySelector('#leitor-pausar');
+    pausarEl.onclick = () => {
+      estado.pausado = !estado.pausado;
+      pausarEl.textContent = estado.pausado ? 'Continuar' : 'Pausar';
+    };
+    painel.querySelector('#leitor-cancelar').onclick = () => { estado.cancelado = true; };
+    const env = {
+      ler: () => lerPedidosDaPagina(document),
+      posicao: () => (rolador ? rolador.scrollTop : window.scrollY),
+      altura: () => (rolador ? rolador.scrollHeight
+        : Math.max(document.documentElement.scrollHeight, document.body.scrollHeight || 0)),
+      tela: () => (rolador ? rolador.clientHeight : window.innerHeight),
+      rolar: (y) => { if (rolador) rolador.scrollTop = y; else window.scrollTo(0, y); },
+      esperar: dormir,
+      cancelado: () => estado.cancelado,
+      aguardarPausa: async () => { while (estado.pausado && !estado.cancelado) await dormir(200); },
+      progresso: (vistos, esperado) => {
+        progressoEl.textContent = `${vistos} pedido(s) encontrado(s)${esperado ? ` de ${esperado} vendas` : ''}`;
+      },
+    };
+    return varrerPagina(env)
+      .then((leitura) => {
+        env.rolar(posicaoOriginal);
+        renderizar('', leitura);
+      })
+      .catch((erro) => {
+        env.rolar(posicaoOriginal);
+        renderizar(`Não consegui ler a página inteira: ${erro.message || erro}`);
+      });
   }
-  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, ehDevolucao, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, executar, KITS, SKU_COMPOSICAO,
+  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, ehDevolucao, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
     novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite };
 })();
 

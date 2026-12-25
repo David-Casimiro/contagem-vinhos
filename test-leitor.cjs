@@ -8,9 +8,15 @@ const path = require('path');
 const leitor = require('./leitor.js');
 
 let passed = 0;
+const pendentes = [];
 function check(name, fn) {
   try { fn(); passed += 1; console.log(`ok - ${name}`); }
   catch (erro) { console.log(`FALHOU - ${name}: ${erro.message}`); process.exitCode = 1; }
+}
+function checkAsync(name, fn) {
+  pendentes.push(Promise.resolve().then(fn)
+    .then(() => { passed += 1; console.log(`ok - ${name}`); })
+    .catch((erro) => { console.log(`FALHOU - ${name}: ${erro.message}`); process.exitCode = 1; }));
 }
 
 const pedido = (titulo, sku, quantidade, status) => ({
@@ -110,7 +116,9 @@ check('leitor.html embute o leitor.js enxuto e válido', () => {
   assert.ok(codigo.includes('LeitorVinhos'));
   assert.ok(codigo.includes('KIT 03'));
   assert.ok(!codigo.includes('Fonte única'));
-  assert.ok(href.length < 30000, `bookmarklet longo demais: ${href.length}`);
+  /* Chrome/Brave desktop aceitam URL de favorito muito além disso;
+   * o teto aqui é só não deixar crescer sem controle. */
+  assert.ok(href.length < 40000, `bookmarklet longo demais: ${href.length}`);
   new Function(codigo); /* sintaxe válida */
   assert.ok(html.includes('Contar vinhos'));
 });
@@ -149,7 +157,7 @@ check('DOM fake: quantidade/SKU/status vêm do card do próprio pedido', () => {
  * lançar erro de redeclaração de const (bug da primeira versão). Roda o
  * bookmarklet gerado, decodificado, duas vezes no mesmo contexto vm com um
  * fake mínimo de página contendo um pedido (caixa com 6 = 6 garrafas). */
-check('bookmarklet roda duas vezes seguidas na mesma página', () => {
+checkAsync('bookmarklet roda duas vezes seguidas na mesma página', async () => {
   const vm = require('vm');
   const html = fs.readFileSync(path.join(__dirname, 'leitor.html'), 'utf8');
   const href = html.match(/href="(javascript:[^"]+)"/)[1];
@@ -170,10 +178,14 @@ check('bookmarklet roda duas vezes seguidas na mesma página', () => {
   const paineis = [];
   let painelAtual = null;
   const doc = {
+    title: 'Vendas',
+    documentElement: { scrollHeight: 800 },
     body: {
       innerText: 'Próximos dias\n1 vendas',
+      scrollHeight: 800,
       appendChild(el) { painelAtual = el; paineis.push(el); },
     },
+    querySelector: () => link,
     querySelectorAll: () => [link],
     getElementById: (id) => (painelAtual && painelAtual.id === id && !painelAtual.removido ? painelAtual : null),
     createElement: () => {
@@ -185,15 +197,26 @@ check('bookmarklet roda duas vezes seguidas na mesma página', () => {
       };
     },
   };
+  const janela = { scrollY: 0, innerHeight: 800, scrollTo(x, y) { this.scrollY = y; } };
   const contexto = vm.createContext({
     document: doc,
+    window: janela,
     localStorage: { getItem: () => null, setItem: () => {} },
     navigator: {},
     console,
+    setTimeout,
   });
+  const esperarResultado = async (painel) => {
+    for (let i = 0; i < 100 && !painel.innerHTML.includes('Total da página'); i += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
 
-  vm.runInContext(codigo, contexto); /* 1º clique */
+  vm.runInContext(codigo, contexto); /* 1º clique: varre a página */
+  assert.ok(paineis[0].innerHTML.includes('Lendo a página inteira'));
+  await esperarResultado(paineis[0]);
   vm.runInContext(codigo, contexto); /* 2º clique: sem redeclaração */
+  await esperarResultado(paineis[1]);
   assert.strictEqual(paineis.length, 2);
   assert.ok(paineis[0].removido, 'painel anterior é removido ao reler');
   assert.ok(paineis[0].innerHTML.includes('Total da página: 6 garrafa(s)'));
@@ -439,4 +462,92 @@ check('relatório Bruna idêntico ao formato dos prints', () => {
     'Garrafas Para Compra\nData: 22/12/2026');
 });
 
-console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);
+/* --- Varredura da página inteira (lista virtualizada/lazy-load) --- */
+
+/* Página fake: só os pedidos dentro da "tela" estão no DOM; rolar troca
+ * quem está visível (virtualização) ou carrega mais (lazy-load). */
+function paginaFake({ total, alturaItem = 200, tela = 800, esperado = total, lazy = false }) {
+  let posicao = 0;
+  let carregados = lazy ? Math.ceil(tela / alturaItem) : total;
+  const progressos = [];
+  let pausas = 0;
+  let cancelado = false;
+  const env = {
+    ler: () => {
+      const pedidos = [];
+      for (let i = 0; i < carregados; i += 1) {
+        const topo = i * alturaItem;
+        if (topo + alturaItem > posicao && topo < posicao + tela) {
+          pedidos.push({
+            id: `${2000000000000000 + i}:alma negra`, titulo: 'Alma Negra',
+            sku: '', quantidade: 1, status: 'Etiqueta pronta para impressão',
+          });
+        }
+      }
+      return { pedidos, esperado, adegaDetectada: 'Lacavi' };
+    },
+    posicao: () => posicao,
+    altura: () => carregados * alturaItem,
+    tela: () => tela,
+    rolar: (y) => {
+      posicao = Math.max(0, Math.min(y, Math.max(0, carregados * alturaItem - tela)));
+      if (lazy && posicao + tela >= carregados * alturaItem - 4 && carregados < total) {
+        carregados = Math.min(total, carregados + Math.ceil(tela / alturaItem));
+      }
+    },
+    esperar: () => Promise.resolve(),
+    progresso: (vistos, esp) => progressos.push([vistos, esp]),
+    aguardarPausa: async () => { pausas += 1; },
+    cancelado: () => cancelado,
+  };
+  return { env, progressos, pausas: () => pausas, cancelar: () => { cancelado = true; } };
+}
+
+checkAsync('varredura: lista virtualizada de 50 conta todos, sem duplicar', async () => {
+  const fake = paginaFake({ total: 50 });
+  const leitura = await leitor.varrerPagina(fake.env);
+  assert.strictEqual(leitura.pedidos.length, 50);
+  assert.strictEqual(new Set(leitura.pedidos.map((p) => p.id)).size, 50);
+  assert.strictEqual(leitura.cancelado, false);
+  assert.strictEqual(leitor.contarPedidos(leitura.pedidos).totalGarrafas, 50);
+  assert.ok(fake.progressos.length > 3, 'progresso avisa durante a leitura');
+  assert.deepStrictEqual(fake.progressos[fake.progressos.length - 1], [50, 50]);
+  assert.ok(fake.pausas() > 0, 'pausa é consultada a cada passo');
+});
+
+checkAsync('varredura: lazy-load que cresce ao rolar é lido até o fim', async () => {
+  const fake = paginaFake({ total: 24, lazy: true });
+  const leitura = await leitor.varrerPagina(fake.env);
+  assert.strictEqual(leitura.pedidos.length, 24);
+  assert.strictEqual(leitura.esperado, 24);
+});
+
+checkAsync('varredura: para quando não carrega mais, mesmo abaixo do esperado', async () => {
+  const fake = paginaFake({ total: 20, esperado: 50 });
+  const leitura = await leitor.varrerPagina(fake.env);
+  assert.strictEqual(leitura.pedidos.length, 20);
+  assert.strictEqual(leitura.cancelado, false);
+});
+
+checkAsync('varredura: cancelar no meio devolve parcial marcado', async () => {
+  const fake = paginaFake({ total: 50 });
+  const progressoOriginal = fake.env.progresso;
+  fake.env.progresso = (vistos, esp) => {
+    progressoOriginal(vistos, esp);
+    if (vistos >= 12) fake.cancelar();
+  };
+  const leitura = await leitor.varrerPagina(fake.env);
+  assert.strictEqual(leitura.cancelado, true);
+  assert.ok(leitura.pedidos.length >= 12 && leitura.pedidos.length < 50);
+});
+
+checkAsync('varredura: monitor pequeno e grande contam o mesmo total', async () => {
+  const pequena = await leitor.varrerPagina(paginaFake({ total: 37, tela: 400 }).env);
+  const grande = await leitor.varrerPagina(paginaFake({ total: 37, tela: 1600 }).env);
+  assert.strictEqual(pequena.pedidos.length, 37);
+  assert.strictEqual(grande.pedidos.length, 37);
+});
+
+Promise.all(pendentes).then(() => {
+  console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);
+});

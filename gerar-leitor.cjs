@@ -120,8 +120,9 @@ const html = `<!DOCTYPE html>
   <section class="card">
     <h2>2 · Contar</h2>
     <ol>
-      <li>Abra <b>Vendas</b> no Mercado Livre, filtrado para o dia, e role até o fim.</li>
-      <li>Clique no favorito <b>Contar vinhos</b> e confira a adega.</li>
+      <li>Abra <b>Vendas</b> no Mercado Livre, filtrado para o dia.</li>
+      <li>Clique no favorito <b>Contar vinhos</b>: ele rola a página inteira sozinho, contando tudo — não precisa rolar na mão. Dá para pausar ou cancelar no cartão de progresso.</li>
+      <li>Confira a adega no resultado.</li>
       <li>Toque em <b>Somar esta página ao total</b>. Mais de 50 pedidos? Próxima página e some de novo — não duplica.</li>
       <li><b>3 ·</b> Toque em <b>Enviar aos Totais</b> e copie o relatório lá.</li>
     </ol>
