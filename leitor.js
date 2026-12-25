@@ -61,29 +61,48 @@ const LeitorVinhos = (() => {
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 
-  /* Regra de 25/12/2026 (David): contar TODOS os pedidos, independente
-   * da etapa — a enviar, enviado, entregue, em devolução, reembolso,
-   * troca etc. — EXCLUINDO somente pedido CANCELADO. Cancelamento
-   * apenas solicitado ainda conta (não foi cancelado). Frase
-   * instrucional/botão ("se quiser cancelar", "cancelar compra") nunca
-   * exclui pedido bom: só status real de cancelado. */
-  const FRASES_STATUS_CANCELADO = [
-    /pedido cancelado/, /venda cancelada/, /compra cancelada/,
-    /cancelamos a venda/, /cancelamento (aprovado|concluido|confirmado)/,
+  /* Regra corrigida por David em 25/12/2026: contar SOMENTE os vinhos
+   * dos pedidos na etapa "a enviar" (pendentes de envio). Enviado,
+   * entregue, cancelado, devolução, reembolso, troca etc. ficam fora.
+   * Se o filtro da página já estiver em "a enviar", todos os pedidos
+   * da página contam; pedido de outra etapa na lista é excluído pelo
+   * status real. Frase instrucional/botão ("se quiser devolver",
+   * "devolução gratuita", "cancelar compra") nunca exclui pedido bom.
+   * Status sem etapa reconhecida conta (filtro presumido "a enviar"). */
+  const FRASES_A_ENVIAR = [
+    /\ba enviar\b/, /etiqueta pronta/, /para despachar/, /despachar ate/,
+    /aguardando (envio|despacho|coleta)/, /pendente de envio/,
+    /preparando (o envio|seu pedido|a encomenda)/, /imprima a etiqueta/,
+    /coleta agendada/,
   ];
-  const ehCancelado = (texto) => {
+  const FRASES_OUTRA_ETAPA = [
+    /\benviado\b/, /despachado/, /postado/, /a caminho/, /em transito/,
+    /saiu para entrega/, /\bentregue\b/, /entrega (concluida|realizada)/,
+    /pedido cancelado/, /venda cancelada/, /compra cancelada/,
+    /cancelamos a venda/, /cancelamento/,
+    /em devolucao/, /devolucao (a caminho|solicitada|aprovada|em andamento|concluida)/,
+    /estamos devolvendo/, /retornara para voce/, /produto devolvido/,
+    /reembolso/, /estorno/, /troca (solicitada|aprovada|a caminho|em andamento|concluida)/,
+  ];
+  /* Retorna 'a-enviar' | 'outra' | 'desconhecida'. */
+  const etapaDoPedido = (texto) => {
     const t = normalizar(texto)
-      .replace(/se (voce )?quiser cancelar[^.]*/g, '')
-      .replace(/como cancelar[^.]*/g, '')
+      .replace(/se (voce )?quiser (devolver|cancelar)[^.]*/g, '')
+      .replace(/como (devolver|cancelar)[^.]*/g, '')
+      .replace(/devolucao gratuita/g, '')
+      .replace(/prazo (para|de) devolucao[^.]*/g, '')
       .replace(/cancelar (a )?(compra|venda|pedido)/g, '');
-    return FRASES_STATUS_CANCELADO.some((re) => re.test(t));
+    if (FRASES_OUTRA_ETAPA.some((re) => re.test(t))) return 'outra';
+    if (FRASES_A_ENVIAR.some((re) => re.test(t))) return 'a-enviar';
+    return 'desconhecida';
   };
+  const contaNaEtapa = (texto) => etapaDoPedido(texto) !== 'outra';
 
   /* Extrai só as linhas de status do card (para não ler botão/instrução
    * nem título como se fosse status). */
   function extrairStatus(textoCard) {
     const linhas = String(textoCard || '').split('\n').map((l) => l.trim()).filter(Boolean);
-    const deStatus = linhas.filter((l) => /devolu|cancel|reembolso|estorno|troca|etiqueta|despach|entreg|a caminho|preparando|retornar|aguardando|imprimir/i.test(normalizar(l)));
+    const deStatus = linhas.filter((l) => /devolu|cancel|reembolso|estorno|troca|etiqueta|despach|entreg|a caminho|preparando|retornar|aguardando|imprimir|a enviar|enviado|postado|coleta|transito/i.test(normalizar(l)));
     return deStatus.join('. ');
   }
 
@@ -165,12 +184,12 @@ const LeitorVinhos = (() => {
   function contarPedidos(pedidos) {
     const resultado = {
       lidos: pedidos.length, contados: 0, totalGarrafas: 0,
-      porVinho: {}, cancelados: [], ignorados: [], naoReconhecidos: [], idsContados: [], avisos: [],
+      porVinho: {}, foraDeEtapa: [], ignorados: [], naoReconhecidos: [], idsContados: [], avisos: [],
     };
     for (const pedido of pedidos) {
       const qtd = Math.max(1, parseInt(pedido.quantidade, 10) || 1);
       const item = { titulo: pedido.titulo, quantidade: qtd, id: pedido.id || '' };
-      if (ehCancelado(pedido.status)) { resultado.cancelados.push(item); continue; }
+      if (!contaNaEtapa(pedido.status)) { resultado.foraDeEtapa.push({ ...item, motivo: String(pedido.status || '').slice(0, 80) }); continue; }
       const classe = classificar(pedido.titulo, pedido.sku);
       if (classe.aviso) resultado.avisos.push(`${item.titulo} — ${classe.aviso}`);
       if (classe.tipo === 'ignorado') { resultado.ignorados.push(item); continue; }
@@ -206,7 +225,7 @@ const LeitorVinhos = (() => {
     const linhas = [`Contagem de vinhos — ${adega}`, `Data: ${dataBR(agora)}`, `Página atual (${resultado.contados} pedido(s) contado(s))`, ''];
     for (const [vinho, qtd] of ordenarVinhos(resultado.porVinho)) linhas.push(`${vinho}: ${qtd}`);
     linhas.push('', `Total: ${resultado.totalGarrafas} garrafa(s) em ${resultado.contados} pedido(s)`);
-    if (resultado.cancelados.length) linhas.push(`Cancelados fora da conta: ${resultado.cancelados.length}`);
+    if (resultado.foraDeEtapa.length) linhas.push(`Fora da conta (não estão a enviar): ${resultado.foraDeEtapa.length}`);
     if (resultado.naoReconhecidos.length) {
       linhas.push('', 'Não reconhecidos (conferir na mão):');
       for (const item of resultado.naoReconhecidos) linhas.push(`- ${item.quantidade}x ${item.titulo}`);
@@ -244,11 +263,11 @@ const LeitorVinhos = (() => {
   }
 
   /* Soma só pedidos contáveis ainda não somados (dedupe por id do pedido).
-   * Cancelado/não reconhecido/ignorado nunca entra; devolução, reembolso
-   * e troca contam como qualquer etapa. Não altera o original. */
+   * Fora da etapa "a enviar"/não reconhecido/ignorado nunca entra.
+   * Não altera o original. */
   function somarAoAcumulado(acumulado, pedidos, agora) {
     const jaSomados = new Set(acumulado.ids || []);
-    const contaveis = pedidos.filter((p) => !ehCancelado(p.status)
+    const contaveis = pedidos.filter((p) => contaNaEtapa(p.status)
       && classificar(p.titulo, p.sku).tipo === 'ok');
     const novosPedidos = contaveis.filter((p) => !p.id || !jaSomados.has(p.id));
     const jaEstavam = contaveis.length - novosPedidos.length;
@@ -526,7 +545,7 @@ const LeitorVinhos = (() => {
         pedidos = leitura.pedidos;
         resultado = contarPedidos(pedidos);
         const diag = leitura.diagnostico;
-        const linhaDiag = `<p style="margin:4px 0 10px;color:#a9a49a">Diagnóstico: <b>${resultado.lidos} pedido(s) encontrado(s)</b>${leitura.esperado ? ` de <b>${leitura.esperado} vendas</b> no filtro` : ''}${diag ? ` · ${diag.passadas} passada(s)` : ''} · ${resultado.naoReconhecidos.length} não reconhecido(s) · ${resultado.cancelados.length} cancelado(s) fora</p>`;
+        const linhaDiag = `<p style="margin:4px 0 10px;color:#a9a49a">Diagnóstico: <b>${resultado.lidos} pedido(s) encontrado(s)</b>${leitura.esperado ? ` de <b>${leitura.esperado} vendas</b> no filtro` : ''}${diag ? ` · ${diag.passadas} passada(s)` : ''} · ${resultado.naoReconhecidos.length} não reconhecido(s) · ${resultado.foraDeEtapa.length} fora (não estão a enviar)</p>`;
         const aviso = leitura.cancelado
           ? `<p style="${avisoEstilo}">⚠️ Leitura <b>cancelada</b> — contagem parcial da página. Clique em <b>Reler</b> para ler inteira.</p>`
           : (leitura.esperado && resultado.lidos < leitura.esperado
@@ -547,7 +566,7 @@ const LeitorVinhos = (() => {
           <p style="margin:4px 0 10px;color:#a9a49a">${resultado.lidos} pedido(s) lido(s) · ${resultado.contados} contado(s)</p>
           ${tabela(resultado.porVinho)}
           <p style="font-size:20px;font-weight:800;margin:14px 0 4px">Total da página: ${resultado.totalGarrafas} garrafa(s)</p>
-          ${listaItens('Cancelados (fora da conta)', resultado.cancelados)}
+          ${listaItens('Fora da conta — não estão a enviar', resultado.foraDeEtapa)}
           ${listaItens('Não reconhecidos — conferir na mão', resultado.naoReconhecidos)}
           ${listaItens('Ignorados (não é vinho)', resultado.ignorados)}
           ${avisosHtml}
@@ -560,7 +579,7 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor 25/12 c</span></h2>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor 25/12 d</span></h2>
           <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>
@@ -629,7 +648,7 @@ const LeitorVinhos = (() => {
           `Diagnóstico do leitor — ${adega} — ${dataBR()}`,
           `Encontrados: ${resultado.lidos}${leitura.esperado ? ` de ${leitura.esperado} vendas no filtro` : ''}`,
           `Contados: ${resultado.contados} · Garrafas: ${resultado.totalGarrafas}`,
-          `Cancelados fora: ${resultado.cancelados.length} · Ignorados: ${resultado.ignorados.length}`,
+          `Fora (não estão a enviar): ${resultado.foraDeEtapa.length} · Ignorados: ${resultado.ignorados.length}`,
           ...ordenarVinhos(resultado.porVinho).map(([v, q]) => `${v}: ${q}`),
         ];
         if (resultado.naoReconhecidos.length) {
@@ -724,7 +743,7 @@ const LeitorVinhos = (() => {
         renderizar(`Não consegui ler a página inteira: ${erro.message || erro}`);
       });
   }
-  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, ehCancelado, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
+  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, etapaDoPedido, contaNaEtapa, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
     novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite };
 })();
 
