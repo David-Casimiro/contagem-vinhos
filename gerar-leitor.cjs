@@ -12,9 +12,54 @@ const root = __dirname;
 const fonte = fs.readFileSync(path.join(root, 'leitor.js'), 'utf8');
 /* Enxuga só comentários e indentação para caber num favorito;
    a lógica continua sendo exatamente a do leitor.js. */
-const enxuta = fonte
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .split('\n').map((linha) => linha.trim()).filter(Boolean).join('\n');
+/* Minificação conservadora: tira comentários e espaços fora de strings,
+ * templates e regex. A lógica continua exatamente a do leitor.js. */
+function minificar(codigo) {
+  const semComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '');
+  let saida = '';
+  let i = 0;
+  const ehPalavra = (c) => /[A-Za-z0-9_$]/.test(c || '');
+  while (i < semComentarios.length) {
+    const c = semComentarios[i];
+    if (c === "'" || c === '"' || c === '`') {
+      /* String/template: copia inteiro, respeitando escape e ${ }. */
+      let j = i + 1; let profundidade = 0;
+      while (j < semComentarios.length) {
+        const d = semComentarios[j];
+        if (d === '\\') { j += 2; continue; }
+        if (c === '`' && d === '$' && semComentarios[j + 1] === '{') { profundidade += 1; j += 2; continue; }
+        if (c === '`' && d === '}' && profundidade > 0) { profundidade -= 1; j += 1; continue; }
+        if (d === c && profundidade === 0) { j += 1; break; }
+        j += 1;
+      }
+      saida += semComentarios.slice(i, j); i = j; continue;
+    }
+    if (c === '/' && /[(=,:[!&|?;{]/.test(saida.trimEnd().slice(-1) || '(')) {
+      /* Regex: copia até o fechamento, respeitando classe [ ]. */
+      let j = i + 1; let classe = false;
+      while (j < semComentarios.length) {
+        const d = semComentarios[j];
+        if (d === '\\') { j += 2; continue; }
+        if (d === '[') classe = true;
+        if (d === ']') classe = false;
+        if (d === '/' && !classe) { j += 1; break; }
+        j += 1;
+      }
+      while (j < semComentarios.length && /[a-z]/i.test(semComentarios[j])) j += 1;
+      saida += semComentarios.slice(i, j); i = j; continue;
+    }
+    if (/\s/.test(c)) {
+      let j = i;
+      while (j < semComentarios.length && /\s/.test(semComentarios[j])) j += 1;
+      const antes = saida.slice(-1); const depois = semComentarios[j] || '';
+      if (ehPalavra(antes) && ehPalavra(depois)) saida += ' ';
+      i = j; continue;
+    }
+    saida += c; i += 1;
+  }
+  return saida.replace(/;}/g, '}');
+}
+const enxuta = minificar(fonte);
 const bookmarklet = 'javascript:' + encodeURIComponent(`void(()=>{\n${enxuta}\n})();`);
 
 const html = `<!DOCTYPE html>

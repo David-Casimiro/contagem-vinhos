@@ -46,7 +46,28 @@
     <a href="totais.html" aria-current="page">Totais</a>
   </nav>
 
+  <div id="avisos-data"></div>
   <div class="grade" id="grade"></div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>Relatório para a Bruna</h2>
+    <p class="explicacao">Lacave, Berni e Total De Vendas saem automáticos da contagem, com a data de hoje. Confira, edite se precisar e copie para colar no WhatsApp.</p>
+    <label for="relatorio" style="display:block;margin:10px 0 6px;font-weight:700">Relatório (editável)</label>
+    <textarea id="relatorio" style="min-height:300px;font-family:ui-monospace,Menlo,Consolas,monospace"></textarea>
+    <div class="acoes">
+      <button class="primario" id="copiar-relatorio">Copiar relatório</button>
+      <button class="secundario" id="gerar-relatorio">Gerar de novo</button>
+    </div>
+    <h3 style="margin:22px 0 4px">Garrafas Para Compra (manual)</h3>
+    <p class="explicacao">Este bloco é pelo estoque, não pelas vendas: escolha os vinhos e as quantidades. Nada é calculado automaticamente.</p>
+    <div id="compra-campos" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:10px"></div>
+    <label for="relatorio-compra" style="display:block;margin:14px 0 6px;font-weight:700">Bloco de compra (editável)</label>
+    <textarea id="relatorio-compra" style="min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace"></textarea>
+    <div class="acoes">
+      <button class="primario" id="copiar-compra">Copiar bloco de compra</button>
+    </div>
+    <p class="aviso" id="aviso-relatorio" role="status"></p>
+  </section>
 
   <section class="card" style="margin-top:14px">
     <h2>Juntar a outra adega aqui</h2>
@@ -99,6 +120,11 @@
   }
   function renderizar() {
     var totais = TotaisVinhos.carregar(localStorage);
+    var avisos = TotaisVinhos.avisosDatas(totais);
+    document.getElementById('avisos-data').innerHTML = avisos.map(function (a) {
+      return '<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px;color:#ece9e2">⚠️ ' + escapar(a) + '</p>';
+    }).join('');
+    document.getElementById('relatorio').value = TotaisVinhos.gerarRelatorioBruna(totais);
     var combinado = TotaisVinhos.combinar(totais);
     document.getElementById('grade').innerHTML =
       cartao('Adega Berne (Chrome)', totais['Adega Berne'],
@@ -108,6 +134,39 @@
       + cartao('Total das duas', combinado.totalGarrafas ? combinado : null,
         combinado.pedidos + ' pedido(s) somado(s)');
   }
+  var camposCompra = document.getElementById('compra-campos');
+  camposCompra.innerHTML = TotaisVinhos.VINHOS.map(function (vinho, i) {
+    return '<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 12px">'
+      + '<span>' + escapar(vinho) + '</span>'
+      + '<input type="number" min="0" step="1" value="0" data-compra="' + i + '" aria-label="Quantidade para comprar de ' + escapar(vinho) + '" style="width:76px;min-height:44px;border-radius:8px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);padding:0 10px;font:inherit;text-align:right"></label>';
+  }).join('');
+  function atualizarCompra() {
+    var manual = {};
+    camposCompra.querySelectorAll('input[data-compra]').forEach(function (input) {
+      var qtd = parseInt(input.value, 10) || 0;
+      if (qtd > 0) manual[TotaisVinhos.VINHOS[Number(input.dataset.compra)]] = qtd;
+    });
+    document.getElementById('relatorio-compra').value =
+      TotaisVinhos.gerarRelatorioCompra(manual);
+  }
+  camposCompra.addEventListener('input', atualizarCompra);
+  atualizarCompra();
+
+  function copiarTexto(id, rotulo) {
+    var campo = document.getElementById(id);
+    var feito = function () {
+      document.getElementById('aviso-relatorio').textContent = rotulo + ' copiado — é só colar no WhatsApp.';
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(campo.value).then(feito, function () {
+        campo.select(); document.execCommand('copy'); feito();
+      });
+    } else { campo.select(); document.execCommand('copy'); feito(); }
+  }
+  document.getElementById('copiar-relatorio').onclick = function () { copiarTexto('relatorio', 'Relatório'); };
+  document.getElementById('copiar-compra').onclick = function () { copiarTexto('relatorio-compra', 'Bloco de compra'); };
+  document.getElementById('gerar-relatorio').onclick = function () { renderizar(); };
+
   renderizar();
 
   document.getElementById('adicionar').onclick = function () {

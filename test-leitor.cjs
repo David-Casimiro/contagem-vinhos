@@ -76,7 +76,7 @@ check('KIT 02/04/05 e avulsos reconhecidos', () => {
     leitor.classificar('Kit DV Malbec-Malbec, DV Cabernet Malbec, Alma Negra, Angélica Cabernet Sauvignon').garrafas,
     { 'DV Malbec-Malbec': 1, 'DV Cabernet Malbec': 1, 'Alma Negra': 1, 'Angélica Cabernet Sauvignon': 1 },
   );
-  assert.strictEqual(leitor.classificar('Kit Angélica Malbec e Angélica Cabernet Sauvignon').rotulo, 'KIT 04');
+  assert.strictEqual(leitor.classificar('Kit 4 Vinhos Angélica Malbec e Angélica Cabernet Sauvignon').rotulo, 'KIT 04');
   assert.strictEqual(leitor.classificar('Kit Angélica Cabernet Sauvignon 4 garrafas').rotulo, 'KIT 05');
   assert.deepStrictEqual(leitor.classificar('Nicolás Catena Bonarda').garrafas, { 'Nicolás Catena Bonarda': 1 });
   assert.deepStrictEqual(leitor.classificar('Cordeiro').garrafas, { Cordeiro: 1 });
@@ -321,6 +321,122 @@ check('totais: hash e resumo colado combinam Berne + Lacavi = 29', () => {
   assert.strictEqual(totais.parseResumo('Contagem de vinhos — Lacavi\nVinho Inventado: 99'), null);
   totais.limpar(storage);
   assert.deepStrictEqual(totais.carregar(storage), {});
+});
+
+
+/* --- Correções da revisão de 25/12/2026 --- */
+
+/* Risco 1: caixa/múltiplo genérico para qualquer vinho. */
+check('múltiplo genérico: Cx/caixa/N und em qualquer vinho', () => {
+  assert.deepStrictEqual(leitor.classificar('Alma Negra Cx 6 Und').garrafas, { 'Alma Negra': 6 });
+  assert.deepStrictEqual(leitor.classificar('El Enemigo Malbec caixa com 12').garrafas, { 'El Enemigo Malbec': 12 });
+  assert.deepStrictEqual(leitor.classificar('Angélica Chardonnay 2 und').garrafas, { 'Angélica Chardonnay': 2 });
+  assert.deepStrictEqual(leitor.classificar('Rutini Cabernet Malbec 3 garrafas').garrafas, { 'Rutini Cabernet Malbec': 3 });
+  assert.deepStrictEqual(leitor.classificar('Vinho Dv Catena Cabernet Malbec 750ml Cx 6 Und').garrafas, { 'DV Cabernet Malbec': 6 });
+});
+
+/* Risco 2: KIT 04/05 sem quantidade confirmada vai para revisão. */
+check('KIT 04/05 ambíguo não é chutado', () => {
+  assert.strictEqual(leitor.classificar('Kit Angélica Malbec e Angélica Cabernet Sauvignon').tipo, 'desconhecido');
+  assert.strictEqual(leitor.classificar('Kit Angélica Cabernet Sauvignon').tipo, 'desconhecido');
+  assert.strictEqual(leitor.classificar('Kit 6 Vinhos Angélica, Enemigo, Alma e DV').tipo, 'desconhecido');
+  const r = leitor.contarPedidos([pedido('Kit Angélica Malbec e Cabernet')]);
+  assert.strictEqual(r.totalGarrafas, 0);
+  assert.strictEqual(r.naoReconhecidos.length, 1);
+  assert.ok(r.naoReconhecidos[0].motivo.includes('KIT 04'));
+});
+
+/* Risco 3: SKU conhecido manda; desconhecido avisa e usa título. */
+check('SKU primário com fallback avisado', () => {
+  assert.strictEqual(leitor.classificar('Título editado qualquer', 'dvcai').rotulo, 'Caixa com 6');
+  assert.strictEqual(leitor.classificar('Outro título', 'kitt4').rotulo, 'KIT 01');
+  const r = leitor.contarPedidos([pedido('Alma Negra', 'sku-novo-123')]);
+  assert.strictEqual(r.totalGarrafas, 1);
+  assert.strictEqual(r.avisos.length, 1);
+  assert.ok(r.avisos[0].includes('sku-novo-123'));
+});
+
+/* Risco 4: status de devolução/reembolso/troca; instrução não exclui. */
+check('devolução só por status; reembolso/troca cobertos', () => {
+  assert.strictEqual(leitor.ehDevolucao('Etiqueta pronta para impressão. Se quiser devolver, imprima a etiqueta.'), false);
+  assert.strictEqual(leitor.ehDevolucao('Devolução gratuita em 30 dias'), false);
+  assert.strictEqual(leitor.ehDevolucao('Cancelamento solicitado pelo comprador'), true);
+  assert.strictEqual(leitor.ehDevolucao('Reembolso em processamento'), true);
+  assert.strictEqual(leitor.ehDevolucao('Troca aprovada'), true);
+  assert.strictEqual(leitor.ehDevolucao('Em devolução'), true);
+  const status = leitor.extrairStatus('Alma Negra\n1 unidade\nSKU: x\nEtiqueta pronta para impressão\nBotão devolver produto');
+  assert.strictEqual(leitor.ehDevolucao(status), false);
+});
+
+/* Risco 5: pack com vários itens mantém status do pedido; qtd formatos. */
+check('DOM pack: devolução do pedido vale para os itens', () => {
+  const linkA = { href: 'https://produto.mercadolivre.com.br/MLB-a', innerText: 'Alma Negra', parentElement: null };
+  const linkB = { href: 'https://produto.mercadolivre.com.br/MLB-b', innerText: 'Cordeiro', parentElement: null };
+  const cardA = { innerText: 'Alma Negra\nQtd: 2', parentElement: null, querySelectorAll: () => [linkA] };
+  const cardB = { innerText: 'Cordeiro\n1 unidade', parentElement: null, querySelectorAll: () => [linkB] };
+  linkA.parentElement = cardA; linkB.parentElement = cardB;
+  const pedidoPack = {
+    innerText: '#2000012345678901\nAlma Negra\nQtd: 2\nCordeiro\n1 unidade\nEm devolução. Estamos devolvendo o produto.',
+    parentElement: null, querySelectorAll: () => [linkA, linkB],
+  };
+  cardA.parentElement = pedidoPack; cardB.parentElement = pedidoPack;
+  const doc = { title: 'Vendas', body: { innerText: 'Lacavi\n1 vendas' }, querySelectorAll: () => [linkA, linkB] };
+  const { pedidos, adegaDetectada } = leitor.lerPedidosDaPagina(doc);
+  assert.strictEqual(pedidos.length, 2);
+  assert.strictEqual(pedidos[0].quantidade, 2);
+  assert.strictEqual(adegaDetectada, 'Lacavi');
+  const r = leitor.contarPedidos(pedidos);
+  assert.strictEqual(r.totalGarrafas, 0);
+  assert.strictEqual(r.devolucoes.length, 2);
+});
+
+/* Risco 6: data no acumulador/resumo/Totais e aviso de mistura. */
+check('carimbo de data e aviso de dias misturados', () => {
+  const totais = require('./totais.js');
+  let acum = leitor.novoAcumulado('Lacavi');
+  let soma = leitor.somarAoAcumulado(acum, [{ ...pedido('Alma Negra'), id: 'x1' }], '2026-12-22T15:00:00-03:00');
+  assert.strictEqual(soma.avisoData, '');
+  assert.ok(leitor.resumoAcumuladoTexto(soma.acumulado).includes('Data: 22/12/2026'));
+  soma = leitor.somarAoAcumulado(soma.acumulado, [{ ...pedido('Cordeiro'), id: 'x2' }], '2026-12-25T15:00:00-03:00');
+  assert.ok(soma.avisoData.includes('22/12/2026'));
+  const colado = totais.parseResumo('Contagem de vinhos — Lacavi\nData: 22/12/2026\nAlma Negra: 5');
+  assert.strictEqual(totais.dataBR(colado.dataContagem), '22/12/2026');
+  const avisos = totais.avisosDatas({
+    Lacavi: colado,
+    'Adega Berne': { ...colado, adega: 'Adega Berne', dataContagem: '2026-12-25T15:00:00-03:00', atualizadoEm: '2026-12-25T15:00:00-03:00' },
+  }, '2026-12-25T16:00:00-03:00');
+  assert.strictEqual(avisos.length, 2);
+});
+
+/* Risco 7: detecção da adega pela conta. */
+check('detectar adega pelo nome da conta', () => {
+  assert.strictEqual(leitor.detectarAdega('Olá, Adega Berne\nVendas'), 'Adega Berne');
+  assert.strictEqual(leitor.detectarAdega('Lacavi — Mercado Livre'), 'Lacavi');
+  assert.strictEqual(leitor.detectarAdega('Vendas do dia'), null);
+  assert.strictEqual(leitor.detectarAdega('Berne e Lacavi'), null);
+});
+
+/* Relatório da Bruna: formato exato dos prints de 22/12; compra manual. */
+check('relatório Bruna idêntico ao formato dos prints', () => {
+  const totais = require('./totais.js');
+  const tot = {
+    'Adega Berne': { porVinho: { 'Alma Negra': 5, 'Angélica Malbec': 31, 'DV Cabernet Malbec': 11, 'El Enemigo Malbec': 2, 'Rutini Cabernet Malbec': 3 } },
+    Lacavi: { porVinho: { 'Angélica Chardonnay': 4, 'Angélica Malbec': 12, 'DV Cabernet Malbec': 18 } },
+  };
+  assert.strictEqual(totais.gerarRelatorioBruna(tot, { data: '22/12/2026' }), [
+    'Lacave', 'Data: 22/12/2026', 'Angélica Chardonnay  4G', 'Angélica Malbec  12G', 'DV Cabernet Malbec  18G', '',
+    'Berni', 'Data: 22/12/2026', 'Alma Negra  5G', 'Angélica Malbec  31G', 'DV Cabernet Malbec  11G',
+    'El Enemigo Malbec  2G', 'Rutini Cabernet Malbec  3G', '',
+    'Total De Vendas', 'Data: 22/12/2026', 'Alma Negra  5G', 'Angélica Chardonnay  4G',
+    'Angélica Malbec  43G', 'DV Cabernet Malbec  29G', 'El Enemigo Malbec  2G', 'Rutini Cabernet Malbec  3G',
+  ].join('\n'));
+  assert.strictEqual(
+    totais.gerarRelatorioCompra({ 'Alma Negra': 5, 'Angélica Chardonnay': 4, 'El Enemigo Malbec': 2 }, { data: '22/12/2026' }),
+    ['Garrafas Para Compra', 'Data: 22/12/2026', 'Alma Negra  5G', 'Angélica Chardonnay  4G', 'El Enemigo Malbec  2G'].join('\n'),
+  );
+  /* Compra vazia não inventa nada a partir das vendas. */
+  assert.strictEqual(totais.gerarRelatorioCompra({}, { data: '22/12/2026' }),
+    'Garrafas Para Compra\nData: 22/12/2026');
 });
 
 console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);

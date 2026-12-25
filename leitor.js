@@ -28,7 +28,9 @@ const LeitorVinhos = (() => {
      Ordem importa: variantes específicas antes das genéricas. */
   const AVULSOS = [
     ['angelica cabernet sauvignon', ANG_CAB],
+    ['angelica zapata cabernet', ANG_CAB],
     ['angelica chardonnay', 'Angélica Chardonnay'],
+    ['angelica zapata malbec', ANG_MAL],
     ['angelica malbec', ANG_MAL],
     ['dv malbec malbec', 'DV Malbec-Malbec'],
     ['dv malbec-malbec', 'DV Malbec-Malbec'],
@@ -42,26 +44,72 @@ const LeitorVinhos = (() => {
     ['cordeiro', 'Cordeiro'],
   ];
 
+  /* SKU confirmado em tela real -> composição. Chave primária: quando o SKU
+   * está aqui, ele manda, mesmo se o título mudar. SKU fora da tabela cai
+   * para o título e gera aviso para conferir (nunca chute silencioso).
+   * kit5 NÃO entra: em 17/12 ele apareceu num título de KIT 01. */
+  const SKU_COMPOSICAO = {
+    angelica4: { rotulo: 'Angélica Malbec (4 und)', garrafas: { [ANG_MAL]: 4 } },
+    dvcai: { rotulo: 'Caixa com 6', garrafas: { [DV]: 6 } },
+    kitt4: { rotulo: 'KIT 01', garrafas: KITS['KIT 01'] },
+  };
+
   const normalizar = (texto) => String(texto || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 
-  const ehDevolucao = (texto) => /devoluc|em devolucao|retornara|retornar para|devolver|devolvendo|cancelamos a venda|venda cancelada/.test(normalizar(texto));
+  /* Devolução/cancelamento só por frase de STATUS do pedido. Botão ou
+   * instrução ("se quiser devolver", "devolução gratuita", "como devolver")
+   * não exclui pedido bom. Cobre reembolso/estorno/troca solicitados. */
+  const FRASES_STATUS_FORA = [
+    /em devolucao/, /devolucao (a caminho|solicitada|aprovada|em andamento|concluida)/,
+    /estamos devolvendo/, /retornara para voce/, /produto devolvido/,
+    /cancelamento (solicitado|aprovado|em andamento)/, /venda cancelada/,
+    /cancelamos a venda/, /pedido cancelado/,
+    /reembolso (solicitado|aprovado|realizado|em processamento|a caminho)/,
+    /estorno (solicitado|aprovado|realizado|em processamento)/,
+    /troca (solicitada|aprovada|a caminho|em andamento)/,
+  ];
+  const ehDevolucao = (texto) => {
+    const t = normalizar(texto)
+      .replace(/se (voce )?quiser devolver[^.]*/g, '')
+      .replace(/como devolver[^.]*/g, '')
+      .replace(/devolucao gratuita/g, '')
+      .replace(/prazo (para|de) devolucao[^.]*/g, '');
+    return FRASES_STATUS_FORA.some((re) => re.test(t));
+  };
+
+  /* Extrai só as linhas de status do card (para não ler botão/instrução
+   * nem título como se fosse status). */
+  function extrairStatus(textoCard) {
+    const linhas = String(textoCard || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const deStatus = linhas.filter((l) => /devolu|cancel|reembolso|estorno|troca|etiqueta|despach|entreg|a caminho|preparando|retornar|aguardando|imprimir/i.test(normalizar(l)));
+    return deStatus.join('. ');
+  }
 
   /* Classifica um anúncio. Retorna { tipo: 'ok'|'ignorado'|'desconhecido',
    * rotulo, garrafas: { vinho: quantidade por unidade do pedido } }.
    * Título que não dá para identificar com certeza nunca é inventado. */
+  /* Total de garrafas declarado no título ("kit 4 vinhos", "4 garrafas"),
+   * ou null se o título não declara. */
+  function totalDeclarado(t) {
+    const m = t.match(/\bkit (?:com )?(\d{1,2})\b/) || t.match(/\b(\d{1,2}) (?:garrafas|vinhos)\b/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+  const somaGarrafas = (g) => Object.values(g).reduce((a, b) => a + b, 0);
+
   function classificar(titulo, sku) {
     const t = normalizar(titulo);
     const s = normalizar(sku);
-    const ok = (rotulo, garrafas) => ({ tipo: 'ok', rotulo, garrafas });
+    const ok = (rotulo, garrafas, aviso) => ({ tipo: 'ok', rotulo, garrafas, aviso: aviso || '' });
+    const desconhecido = (motivo) => ({ tipo: 'desconhecido', rotulo: titulo, garrafas: {}, aviso: motivo || '' });
 
-    if (s === 'angelica4' || /angelica( zapata)? malbec 0?4 und/.test(t)) {
-      return ok('Angélica Malbec (4 und)', { [ANG_MAL]: 4 });
+    /* 1) SKU conhecido manda. */
+    if (s && SKU_COMPOSICAO[s]) {
+      const c = SKU_COMPOSICAO[s];
+      return ok(c.rotulo, { ...c.garrafas });
     }
-    if (/\bdv\b/.test(t) && /(cx|caixa) (com )?6/.test(t)) {
-      return ok('Caixa com 6', KITS['Caixa com 6']);
-    }
+    const avisoSku = s ? `SKU "${sku}" fora da tabela, pelo título — conferir` : '';
 
     const tem = {
       rutini: /rutini|rutine/.test(t),
@@ -70,36 +118,63 @@ const LeitorVinhos = (() => {
       dv: /\bdv\b/.test(t),
       angelica: /angelica/.test(t),
     };
-    if (tem.rutini && tem.dv && tem.alma && tem.angelica) return ok('KIT 03', KITS['KIT 03']);
-    if (/dv malbec[ -]malbec/.test(t) && tem.alma && tem.angelica) return ok('KIT 02', KITS['KIT 02']);
-    if (tem.angelica && tem.enemigo && tem.alma && tem.dv) return ok('KIT 01', KITS['KIT 01']);
-    if (tem.angelica && tem.dv && tem.alma) return ok('KIT 06', KITS['KIT 06']);
+    const declarado = totalDeclarado(t);
+    /* Kit só entra se o total declarado (quando existe) bate com a
+     * composição; divergência vira desconhecido para revisão. */
+    const kitOk = (nome) => {
+      const comp = KITS[nome];
+      if (declarado !== null && declarado !== somaGarrafas(comp)) {
+        return desconhecido(`título declara ${declarado} garrafa(s), ${nome} tem ${somaGarrafas(comp)} — conferir`);
+      }
+      return ok(nome, { ...comp }, avisoSku);
+    };
+    if (tem.rutini && tem.dv && tem.alma && tem.angelica) return kitOk('KIT 03');
+    if (/dv malbec[ -]malbec/.test(t) && tem.alma && tem.angelica) return kitOk('KIT 02');
+    if (tem.angelica && tem.enemigo && tem.alma && tem.dv) return kitOk('KIT 01');
+    if (tem.angelica && tem.dv && tem.alma) return kitOk('KIT 06');
     if (/kit/.test(t) && tem.angelica && !tem.dv && !tem.alma && !tem.enemigo && !tem.rutini) {
-      if (/malbec/.test(t) && /cabernet/.test(t)) return ok('KIT 04', KITS['KIT 04']);
-      if (/cabernet/.test(t)) return ok('KIT 05', KITS['KIT 05']);
+      /* KIT 04/05 só com quantidade confirmada no título (4 no total,
+       * ou 3+1 explícito). Sem isso é chute: vai para revisão. */
+      const confirma4 = declarado === 4 || /\b3\s*\+\s*1\b/.test(t) || /\b4 (?:und|unidades)\b/.test(t);
+      if (/malbec/.test(t) && /cabernet/.test(t)) {
+        return confirma4 ? kitOk('KIT 04')
+          : desconhecido('kit Angélica Malbec+Cabernet sem quantidade — pode não ser KIT 04 (3+1)');
+      }
+      if (/cabernet/.test(t)) {
+        return confirma4 ? kitOk('KIT 05')
+          : desconhecido('kit Angélica Cabernet sem quantidade — pode não ser KIT 05 (4)');
+      }
     }
 
+    /* 2) Avulso, com múltiplo genérico: "Cx 6", "caixa com 12",
+     * "04 und", "2 unidades", "3 garrafas" multiplicam qualquer vinho. */
     for (const [trecho, nome] of AVULSOS) {
-      if (t.includes(trecho)) return ok(nome, { [nome]: 1 });
+      if (!t.includes(trecho)) continue;
+      const cx = t.match(/\b(?:cx|caixa)(?: com)? (\d{1,2})\b/);
+      const und = t.match(/\b0?(\d{1,2}) (?:und|unidades|garrafas)\b/);
+      const mult = cx ? parseInt(cx[1], 10) : (und ? parseInt(und[1], 10) : 1);
+      if (mult > 1) return ok(`${nome} (${mult} und)`, { [nome]: mult }, avisoSku);
+      return ok(nome, { [nome]: 1 }, avisoSku);
     }
 
     const pareceVinho = /vinho|kit|angelica|alma|catena|rutini|rutine|enemigo|luigi|cordeiro|malbec|chardonnay|bonarda/.test(t);
-    return { tipo: pareceVinho ? 'desconhecido' : 'ignorado', rotulo: titulo, garrafas: {} };
+    return { tipo: pareceVinho ? 'desconhecido' : 'ignorado', rotulo: titulo, garrafas: {}, aviso: avisoSku };
   }
 
   /* pedidos: [{ titulo, sku, quantidade, status }] -> contagem completa. */
   function contarPedidos(pedidos) {
     const resultado = {
       lidos: pedidos.length, contados: 0, totalGarrafas: 0,
-      porVinho: {}, devolucoes: [], ignorados: [], naoReconhecidos: [], idsContados: [],
+      porVinho: {}, devolucoes: [], ignorados: [], naoReconhecidos: [], idsContados: [], avisos: [],
     };
     for (const pedido of pedidos) {
       const qtd = Math.max(1, parseInt(pedido.quantidade, 10) || 1);
       const item = { titulo: pedido.titulo, quantidade: qtd, id: pedido.id || '' };
       if (ehDevolucao(pedido.status)) { resultado.devolucoes.push(item); continue; }
       const classe = classificar(pedido.titulo, pedido.sku);
+      if (classe.aviso) resultado.avisos.push(`${item.titulo} — ${classe.aviso}`);
       if (classe.tipo === 'ignorado') { resultado.ignorados.push(item); continue; }
-      if (classe.tipo === 'desconhecido') { resultado.naoReconhecidos.push(item); continue; }
+      if (classe.tipo === 'desconhecido') { resultado.naoReconhecidos.push({ ...item, motivo: classe.aviso || '' }); continue; }
       resultado.contados += 1;
       if (pedido.id) resultado.idsContados.push(pedido.id);
       for (const [vinho, porUnidade] of Object.entries(classe.garrafas)) {
@@ -114,8 +189,21 @@ const LeitorVinhos = (() => {
   const ordenarVinhos = (porVinho) => Object.entries(porVinho)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
-  function resumoTexto(adega, resultado) {
-    const linhas = [`Contagem de vinhos — ${adega}`, `Página atual (${resultado.contados} pedido(s) contado(s))`, ''];
+  /* Dia civil em America/Sao_Paulo (yyyy-mm-dd) e data dd/mm/aaaa. */
+  function diaSP(isoOuData) {
+    const d = isoOuData ? new Date(isoOuData) : new Date();
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  }
+  function dataBR(isoOuData) {
+    const dia = diaSP(isoOuData);
+    if (!dia) return '';
+    const [a, m, d] = dia.split('-');
+    return `${d}/${m}/${a}`;
+  }
+
+  function resumoTexto(adega, resultado, agora) {
+    const linhas = [`Contagem de vinhos — ${adega}`, `Data: ${dataBR(agora)}`, `Página atual (${resultado.contados} pedido(s) contado(s))`, ''];
     for (const [vinho, qtd] of ordenarVinhos(resultado.porVinho)) linhas.push(`${vinho}: ${qtd}`);
     linhas.push('', `Total: ${resultado.totalGarrafas} garrafa(s) em ${resultado.contados} pedido(s)`);
     if (resultado.devolucoes.length) linhas.push(`Devoluções fora da conta: ${resultado.devolucoes.length}`);
@@ -131,7 +219,7 @@ const LeitorVinhos = (() => {
   const chaveAcumulado = (adega) => `contagem-vinhos-leitor-acumulado-${normalizar(adega).replace(/\s+/g, '-')}`;
 
   function novoAcumulado(adega) {
-    return { adega, porVinho: {}, totalGarrafas: 0, pedidos: 0, paginas: 0, ids: [], atualizadoEm: null };
+    return { adega, porVinho: {}, totalGarrafas: 0, pedidos: 0, paginas: 0, ids: [], iniciadoEm: null, atualizadoEm: null };
   }
 
   function carregarAcumulado(storage, adega) {
@@ -178,13 +266,21 @@ const LeitorVinhos = (() => {
       atualizado.paginas += 1;
       atualizado.ids.push(...resultadoNovos.idsContados);
       atualizado.atualizadoEm = agora || new Date().toISOString();
+      if (!atualizado.iniciadoEm) atualizado.iniciadoEm = atualizado.atualizadoEm;
     }
-    return { acumulado: atualizado, novos: resultadoNovos.contados, jaEstavam, resultadoNovos };
+    /* Aviso se o total existente é de outro dia: somar mistura datas. */
+    const referencia = acumulado.atualizadoEm || acumulado.iniciadoEm;
+    const avisoData = (acumulado.pedidos > 0 && referencia
+      && diaSP(referencia) !== diaSP(agora || new Date().toISOString()))
+      ? `Total da ${acumulado.adega} é de ${dataBR(referencia)}, hoje é ${dataBR(agora)}. Somar mistura os dias.`
+      : '';
+    return { acumulado: atualizado, novos: resultadoNovos.contados, jaEstavam, resultadoNovos, avisoData };
   }
 
   function resumoAcumuladoTexto(acumulado) {
     const linhas = [
       `Contagem de vinhos — ${acumulado.adega}`,
+      `Data: ${dataBR(acumulado.atualizadoEm || acumulado.iniciadoEm)}`,
       `Total acumulado (${acumulado.pedidos} pedido(s) em ${acumulado.paginas} página(s))`,
       '',
     ];
@@ -199,7 +295,7 @@ const LeitorVinhos = (() => {
     const base = acumulado && acumulado.pedidos > 0
       ? { porVinho: acumulado.porVinho, totalGarrafas: acumulado.totalGarrafas, pedidos: acumulado.pedidos, paginas: acumulado.paginas, acumulado: true }
       : { porVinho: resultadoPagina.porVinho, totalGarrafas: resultadoPagina.totalGarrafas, pedidos: resultadoPagina.contados, paginas: 1, acumulado: false };
-    return { adega, ...base, atualizadoEm: new Date().toISOString() };
+    return { adega, ...base, atualizadoEm: new Date().toISOString(), dataContagem: (acumulado && acumulado.pedidos > 0) ? (acumulado.atualizadoEm || acumulado.iniciadoEm) : new Date().toISOString() };
   }
 
   const URL_TOTAIS = 'https://david-casimiro.github.io/contagem-vinhos/totais.html';
@@ -222,6 +318,38 @@ const LeitorVinhos = (() => {
     return card.innerText || '';
   }
 
+  /* Container do PEDIDO (pode ter vários itens/pack): sobe enquanto o
+   * ancestral tiver no máximo um número de pedido distinto. É daqui que
+   * vem o status — pack mantém a devolução do pedido em todos os itens. */
+  function textoDoPedido(link) {
+    let container = link;
+    let atual = link.parentElement;
+    for (let nivel = 0; atual && nivel < 18; nivel += 1) {
+      const texto = atual.innerText || '';
+      if (texto.length > 12000) break;
+      const numeros = new Set(texto.match(/#\d{10,}/g) || []);
+      if (numeros.size > 1) break;
+      /* Acima do card de um produto, só sobe se houver número do pedido:
+       * sem isso seria a lista inteira e o status do vizinho vazaria. */
+      const produtos = atual.querySelectorAll ? atual.querySelectorAll('a[href*="produto.mercadolivre.com.br"]') : [];
+      if (produtos.length > 1 && numeros.size === 0) break;
+      container = atual;
+      atual = atual.parentElement;
+    }
+    return container.innerText || '';
+  }
+
+  /* Detecta a adega pelo nome da conta no cabeçalho da página.
+   * Retorna 'Adega Berne', 'Lacavi' ou null (não detectou). */
+  function detectarAdega(texto) {
+    const t = normalizar(String(texto || '').slice(0, 4000));
+    const berne = /\bberne\b|\bberni\b/.test(t);
+    const lacavi = /\blacavi\b|\blacave\b/.test(t);
+    if (berne && !lacavi) return 'Adega Berne';
+    if (lacavi && !berne) return 'Lacavi';
+    return null;
+  }
+
   function lerPedidosDaPagina(doc) {
     const links = [...doc.querySelectorAll('a[href*="produto.mercadolivre.com.br"]')]
       .filter((link) => (link.innerText || '').trim().length > 3);
@@ -229,23 +357,27 @@ const LeitorVinhos = (() => {
     const cardsVistos = new Set();
     for (const link of links) {
       const textoCard = textoDoCard(link);
+      const textoPedido = textoDoPedido(link);
       const chave = `${link.href}|${textoCard.slice(0, 120)}`;
       if (cardsVistos.has(chave)) continue;
       cardsVistos.add(chave);
-      const qtd = textoCard.match(/(\d+)\s+unidades?\b/i);
+      const qtd = textoCard.match(/(\d+)\s+unidades?\b/i)
+        || textoCard.match(/\bqtd\.?:?\s*(\d+)\b/i)
+        || textoCard.match(/\bquantidade:?\s*(\d+)\b/i);
       const sku = textoCard.match(/SKU:\s*([A-Za-z0-9_-]+)/i);
-      const numero = textoCard.match(/#(\d{10,})/);
+      const numero = textoPedido.match(/#(\d{10,})/) || textoCard.match(/#(\d{10,})/);
       const titulo = (link.innerText || '').trim().replace(/\s+/g, ' ');
       pedidos.push({
-        id: numero ? numero[1] : `fp:${normalizar(`${titulo}|${sku ? sku[1] : ''}|${qtd ? qtd[1] : 1}|${textoCard.slice(0, 80)}`)}`,
+        id: numero ? `${numero[1]}:${normalizar(titulo)}` : `fp:${normalizar(`${titulo}|${sku ? sku[1] : ''}|${qtd ? qtd[1] : 1}|${textoCard.slice(0, 80)}`)}`,
         titulo,
         sku: sku ? sku[1] : '',
         quantidade: qtd ? parseInt(qtd[1], 10) : 1,
-        status: textoCard,
+        status: extrairStatus(textoPedido),
       });
     }
     const esperado = (doc.body.innerText || '').match(/(\d+)\s+vendas\b/i);
-    return { pedidos, esperado: esperado ? parseInt(esperado[1], 10) : null };
+    const adegaDetectada = detectarAdega(`${doc.title || ''}\n${(doc.body.innerText || '').slice(0, 4000)}`);
+    return { pedidos, esperado: esperado ? parseInt(esperado[1], 10) : null, adegaDetectada };
   }
 
   /* ---------- Painel ---------- */
@@ -260,10 +392,10 @@ const LeitorVinhos = (() => {
   }
 
   function executar() {
-    document.getElementById('leitor-vinhos-painel')?.remove();
+    document.getElementById('lv-painel')?.remove();
     const painel = document.createElement('div');
-    painel.id = 'leitor-vinhos-painel';
-    painel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(19,19,21,.72);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+    painel.id = 'lv-painel';
+    painel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(19,19,21,.72);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;font-family:system-ui,Roboto,Arial,sans-serif';
     document.body.appendChild(painel);
 
     const tabela = (porVinho) => {
@@ -276,6 +408,7 @@ const LeitorVinhos = (() => {
     const primario = `${botao};background:#e0a05e;color:#1c130a;border:0`;
     const secundario = `${botao};background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d`;
 
+    let adegaManual = null;
     const renderizar = (mensagem) => {
       let adega = 'Adega Berne';
       try { adega = localStorage.getItem('contagem-vinhos-leitor-adega') || adega; } catch { /* segue com o padrão */ }
@@ -283,15 +416,31 @@ const LeitorVinhos = (() => {
       let resultado = null;
       let pedidos = [];
       let acumulado = novoAcumulado(adega);
+      let adegaDetectada = null;
       try {
-        acumulado = carregarAcumulado(localStorage, adega);
         const leitura = lerPedidosDaPagina(document);
+        adegaDetectada = leitura.adegaDetectada;
+        /* Conta detectada manda na pré-seleção; troca manual do usuário
+         * é respeitada (com aviso/confirmacão ao somar). */
+        if (adegaManual) adega = adegaManual;
+        else if (adegaDetectada) adega = adegaDetectada;
+        acumulado = carregarAcumulado(localStorage, adega);
         pedidos = leitura.pedidos;
         resultado = contarPedidos(pedidos);
         const aviso = leitura.esperado && resultado.lidos < leitura.esperado
-          ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">A página mostra <b>${leitura.esperado} vendas</b>, mas só <b>${resultado.lidos} pedido(s)</b> estavam carregados. Role a lista até o fim para carregar todos e clique em <b>Reler</b>.</p>`
+          ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">Página mostra <b>${leitura.esperado} vendas</b>, só <b>${resultado.lidos} pedido(s)</b> carregados. Role até o fim e clique em <b>Reler</b>.</p>`
           : '';
-        corpo = `${aviso}
+        const avisoAdega = adegaDetectada
+          ? `<p style="background:#22301e;border:1px solid #7ba05b;border-radius:10px;padding:10px 12px">Conta detectada: <b>${escapar(adegaDetectada)}</b>. Somar na adega errada sobrescreve o total dela.</p>`
+          : `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">Não detectei a conta. <b>Confira a adega</b> antes de somar/enviar (Chrome = Berne, Brave = Lacavi).</p>`;
+        const refAcum = acumulado.atualizadoEm || acumulado.iniciadoEm;
+        const avisoData = (acumulado.pedidos > 0 && refAcum && diaSP(refAcum) !== diaSP())
+          ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">⚠️ Total acumulado de <b>${dataBR(refAcum)}</b>, não de hoje (${dataBR()}). Zere antes de somar contagem nova.</p>`
+          : '';
+        const avisosHtml = resultado.avisos.length
+          ? `<h3>Avisos — conferir (${resultado.avisos.length})</h3><ul>${resultado.avisos.map((a) => `<li>${escapar(a)}</li>`).join('')}</ul>`
+          : '';
+        corpo = `${avisoAdega}${avisoData}${aviso}
           <h3 style="margin:16px 0 4px">Página atual</h3>
           <p style="margin:4px 0 10px;color:#a9a49a">${resultado.lidos} pedido(s) lido(s) · ${resultado.contados} contado(s)</p>
           ${tabela(resultado.porVinho)}
@@ -299,12 +448,13 @@ const LeitorVinhos = (() => {
           ${listaItens('Devoluções (fora da conta)', resultado.devolucoes)}
           ${listaItens('Não reconhecidos — conferir na mão', resultado.naoReconhecidos)}
           ${listaItens('Ignorados (não é vinho)', resultado.ignorados)}
+          ${avisosHtml}
           <h3 style="margin:20px 0 4px">Total acumulado — ${escapar(adega)}</h3>
-          <p style="margin:4px 0 10px;color:#a9a49a">${acumulado.pedidos} pedido(s) somado(s) em ${acumulado.paginas} página(s)</p>
-          ${acumulado.pedidos ? tabela(acumulado.porVinho) : '<p style="color:#a9a49a">Nada somado ainda. Use “Somar esta página ao total” em cada página de pedidos.</p>'}
+          <p style="margin:4px 0 10px;color:#a9a49a">${acumulado.pedidos} pedido(s) somado(s) em ${acumulado.paginas} página(s)${refAcum ? ` · atualizado em ${dataBR(refAcum)}` : ''}</p>
+          ${acumulado.pedidos ? tabela(acumulado.porVinho) : '<p style="color:#a9a49a">Nada somado ainda. Use “Somar esta página ao total”.</p>'}
           <p style="font-size:20px;font-weight:800;margin:14px 0 4px">Total acumulado: ${acumulado.totalGarrafas} garrafa(s)</p>`;
       } catch (erro) {
-        corpo = `<p style="background:#3a1e1e;border:1px solid #f87171;border-radius:10px;padding:10px 12px">Não consegui ler esta página: ${escapar(erro.message || erro)}. Confira se você está na lista de Vendas e tente de novo.</p>`;
+        corpo = `<p style="background:#3a1e1e;border:1px solid #f87171;border-radius:10px;padding:10px 12px">Não consegui ler: ${escapar(erro.message || erro)}. Confira se está na lista de Vendas.</p>`;
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
@@ -332,20 +482,28 @@ const LeitorVinhos = (() => {
       painel.querySelector('#leitor-fechar').onclick = () => painel.remove();
       painel.querySelector('#leitor-reler').onclick = () => renderizar();
       painel.querySelector('#leitor-adega').onchange = (evento) => {
+        adegaManual = evento.target.value;
         try { localStorage.setItem('contagem-vinhos-leitor-adega', evento.target.value); } catch { /* sem persistência, segue */ }
-        renderizar();
+        renderizar(adegaDetectada && adegaDetectada !== adegaManual
+          ? `Atenção: conta detectada ${adegaDetectada}, selecionada ${adegaManual}.`
+          : '');
       };
       painel.querySelector('#leitor-somar').onclick = () => {
-        if (!resultado) { avisoEl().textContent = 'Nada para somar: a leitura falhou.'; return; }
+        if (!resultado) { avisoEl().textContent = 'Nada para somar.'; return; }
+        if (adegaDetectada && adegaDetectada !== adega
+          && typeof confirm === 'function'
+          && !confirm(`Conta detectada: ${adegaDetectada}; selecionada: ${adega}. Somar em ${adega}?`)) return;
         const soma = somarAoAcumulado(acumulado, pedidos);
+        if (soma.avisoData && soma.novos > 0 && typeof confirm === 'function'
+          && !confirm(`${soma.avisoData} Somar mesmo assim?`)) return;
         if (soma.novos === 0) {
           renderizar(soma.jaEstavam > 0
-            ? 'Esta página já estava no total — nada foi somado de novo.'
-            : 'Nenhum pedido contável novo nesta página.');
+            ? 'Página já estava no total — nada somado.'
+            : 'Nenhum pedido novo nesta página.');
           return;
         }
         if (!salvarAcumulado(localStorage, soma.acumulado)) {
-          renderizar('Não consegui salvar o total neste navegador.');
+          renderizar('Não consegui salvar o total.');
           return;
         }
         renderizar(`Somado: ${soma.novos} pedido(s) novo(s) entraram${soma.jaEstavam ? `, ${soma.jaEstavam} já estava(m) no total` : ''}.`);
@@ -353,24 +511,24 @@ const LeitorVinhos = (() => {
       painel.querySelector('#leitor-zerar').onclick = () => {
         if (typeof confirm === 'function' && !confirm(`Zerar o total acumulado da ${adega}?`)) return;
         zerarAcumulado(localStorage, adega);
-        renderizar('Total acumulado zerado. Pode começar uma contagem nova.');
+        renderizar('Total zerado. Contagem nova liberada.');
       };
       painel.querySelector('#leitor-enviar').onclick = () => {
-        if (!resultado) { avisoEl().textContent = 'Nada para enviar: a leitura falhou.'; return; }
+        if (!resultado) { avisoEl().textContent = 'Nada para enviar.'; return; }
         const dados = dadosParaSite(adega, acumulado, resultado);
         window.open(urlEnviarParaSite(dados), '_blank');
         avisoEl().textContent = dados.acumulado
-          ? 'Total acumulado enviado para a aba Totais do site.'
-          : 'Página atual enviada para a aba Totais do site.';
+          ? 'Total acumulado enviado aos Totais.'
+          : 'Página enviada aos Totais.';
       };
       painel.querySelector('#leitor-copiar').onclick = async () => {
-        if (!resultado) { avisoEl().textContent = 'Nada para copiar: a leitura falhou.'; return; }
+        if (!resultado) { avisoEl().textContent = 'Nada para copiar.'; return; }
         const texto = acumulado.pedidos > 0
           ? resumoAcumuladoTexto(acumulado)
           : resumoTexto(adega, resultado);
         try {
           await navigator.clipboard.writeText(texto);
-          avisoEl().textContent = 'Resumo copiado.';
+          avisoEl().textContent = 'Copiado.';
         } catch {
           const area = document.createElement('textarea');
           area.value = texto;
@@ -378,13 +536,13 @@ const LeitorVinhos = (() => {
           area.select();
           document.execCommand('copy');
           area.remove();
-          avisoEl().textContent = 'Resumo copiado.';
+          avisoEl().textContent = 'Copiado.';
         }
       };
     };
     renderizar();
   }
-  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, ehDevolucao, lerPedidosDaPagina, executar, KITS,
+  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, ehDevolucao, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, executar, KITS, SKU_COMPOSICAO,
     novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite };
 })();
 

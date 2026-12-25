@@ -53,3 +53,14 @@ Arquivos: `index.html` (o app inteiro), `leitor.html` + `leitor.js` + `gerar-lei
 
 - A lista é a atual da adega (11 vinhos); mudar vinhos ou valores pede editar a lista no código.
 - Os dados ficam só no aparelho (localStorage): trocar de celular não leva a contagem junto.
+
+## Correções de 25/12/2026 + relatório da Bruna
+
+- Múltiplo genérico (`Cx N`, `caixa com N`, `N und/unidades/garrafas`) para qualquer vinho.
+- KIT 04/05 só com quantidade confirmada no título; ambíguo vai para revisão, sem chute.
+- SKU conhecido é chave primária (`angelica4`, `dvcai`, `kitt4`); SKU fora da tabela usa o título e avisa.
+- Devolução/cancelamento/reembolso/troca lidos só do status do pedido (pack mantém o status); instrução de devolução não exclui pedido bom.
+- Data no acumulador, no resumo e nos Totais, com aviso de total de outro dia ou datas misturadas.
+- Adega detectada pelo nome da conta na página; divergência avisa e pede confirmação ao somar.
+- Aba Totais gera o relatório no formato da Bruna (Lacave/Berni/Total De Vendas automáticos, data automática, pronto para copiar no WhatsApp) e o bloco **Garrafas Para Compra editável manualmente** pelo estoque — nunca calculado das vendas.
+- Ao atualizar, apague o favorito antigo e arraste o botão novo de `leitor.html` uma vez em cada navegador.

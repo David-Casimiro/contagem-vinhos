@@ -40,7 +40,9 @@ const TotaisVinhos = (() => {
       ? Number(dados.pedidos) : 0;
     const quando = dados.atualizadoEm && !Number.isNaN(Date.parse(dados.atualizadoEm))
       ? new Date(dados.atualizadoEm).toISOString() : new Date().toISOString();
-    return { adega, porVinho, totalGarrafas: total, pedidos, atualizadoEm: quando };
+    const dataContagem = dados.dataContagem && !Number.isNaN(Date.parse(dados.dataContagem))
+      ? new Date(dados.dataContagem).toISOString() : quando;
+    return { adega, porVinho, totalGarrafas: total, pedidos, atualizadoEm: quando, dataContagem };
   }
 
   /* Lê #dados=<JSON codificado> enviado pelo leitor. */
@@ -65,7 +67,10 @@ const TotaisVinhos = (() => {
     if (!adega) return null;
     const porVinho = {};
     let pedidos = 0;
+    let dataContagem = null;
     for (const linha of linhas) {
+      const mData = linha.match(/^Data:\s*(\d{2})\/(\d{2})\/(\d{4})/);
+      if (mData) dataContagem = new Date(`${mData[3]}-${mData[2]}-${mData[1]}T12:00:00-03:00`).toISOString();
       const mPedido = linha.match(/\((\d+)\s+pedido/);
       if (mPedido && /acumulado|página atual/i.test(linha)) pedidos = parseInt(mPedido[1], 10);
       const m = linha.match(/^-?\s*(.+?):\s*(\d+)$/);
@@ -73,7 +78,7 @@ const TotaisVinhos = (() => {
       const vinho = VINHOS.find((v) => normalizar(v) === normalizar(m[1]));
       if (vinho) porVinho[vinho] = (porVinho[vinho] || 0) + parseInt(m[2], 10);
     }
-    return validarTotal({ adega, porVinho, pedidos, atualizadoEm: new Date().toISOString() });
+    return validarTotal({ adega, porVinho, pedidos, atualizadoEm: new Date().toISOString(), dataContagem });
   }
 
   function carregar(storage) {
@@ -122,7 +127,71 @@ const TotaisVinhos = (() => {
     return { porVinho, totalGarrafas, pedidos };
   }
 
-  return { ADEGAS, VINHOS, validarTotal, lerHash, parseResumo, carregar, salvar, registrar, limpar, combinar };
+  function diaSP(isoOuData) {
+    const d = isoOuData ? new Date(isoOuData) : new Date();
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  }
+  function dataBR(isoOuData) {
+    const dia = diaSP(isoOuData);
+    if (!dia) return '';
+    const [a, m, d] = dia.split('-');
+    return `${d}/${m}/${a}`;
+  }
+
+  /* Avisos de data: total de outro dia ou adegas de datas diferentes. */
+  function avisosDatas(totais, agora) {
+    const avisos = [];
+    const hoje = diaSP(agora);
+    const dias = {};
+    for (const adega of ADEGAS) {
+      const t = totais[adega];
+      if (!t) continue;
+      const dia = diaSP(t.dataContagem || t.atualizadoEm);
+      dias[adega] = dia;
+      if (dia && dia !== hoje) {
+        avisos.push(`O total da ${adega} é de ${dataBR(t.dataContagem || t.atualizadoEm)}, não de hoje (${dataBR(agora)}).`);
+      }
+    }
+    const presentes = Object.values(dias).filter(Boolean);
+    if (presentes.length === 2 && presentes[0] !== presentes[1]) {
+      avisos.push('As duas adegas são de datas diferentes — o total combinado mistura os dias.');
+    }
+    return avisos;
+  }
+
+  /* Relatório no formato enviado à Bruna (prints de 25/12/2026, grafias
+   * dele): Lacave, Berni e Total De Vendas automáticos da contagem,
+   * vinhos em ordem alfabética, "<vinho>  NG". O bloco de compra é
+   * MANUAL (estoque): só entra o que David escolher, nunca calculado. */
+  function blocoBruna(titulo, porVinho, data) {
+    const linhas = [titulo, `Data: ${data}`];
+    for (const vinho of [...VINHOS].sort((a, b) => a.localeCompare(b, 'pt-BR'))) {
+      const qtd = porVinho && porVinho[vinho];
+      if (qtd > 0) linhas.push(`${vinho}  ${qtd}G`);
+    }
+    return linhas.join('\n');
+  }
+  function gerarRelatorioBruna(totais, opcoes) {
+    const o = opcoes || {};
+    const data = o.data || dataBR(o.agora);
+    const combinado = combinar(totais);
+    const blocos = [
+      blocoBruna('Lacave', totais.Lacavi ? totais.Lacavi.porVinho : {}, data),
+      blocoBruna('Berni', totais['Adega Berne'] ? totais['Adega Berne'].porVinho : {}, data),
+      blocoBruna('Total De Vendas', combinado.porVinho, data),
+    ];
+    return blocos.join('\n\n');
+  }
+  /* Compra: porVinho escolhido manualmente por David (estoque). */
+  function gerarRelatorioCompra(porVinhoManual, opcoes) {
+    const o = opcoes || {};
+    const data = o.data || dataBR(o.agora);
+    return blocoBruna('Garrafas Para Compra', porVinhoManual || {}, data);
+  }
+
+  return { ADEGAS, VINHOS, validarTotal, lerHash, parseResumo, carregar, salvar, registrar, limpar, combinar,
+    diaSP, dataBR, avisosDatas, gerarRelatorioBruna, gerarRelatorioCompra };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
