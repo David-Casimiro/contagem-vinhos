@@ -548,6 +548,54 @@ checkAsync('varredura: monitor pequeno e grande contam o mesmo total', async () 
   assert.strictEqual(grande.pedidos.length, 37);
 });
 
+
+checkAsync('varredura: renderização lenta (card só aparece após espera) conta todos', async () => {
+  /* Padrão real 25/12: pulo rápido + espera curta = só 2 de 8.
+   * Aqui o card só entra no DOM depois de 2 coletas na mesma posição. */
+  const total = 8; const alturaItem = 300; const tela = 720;
+  let posicao = 0; let coletasNaPosicao = 0; let posicaoVista = -1;
+  const env = {
+    ler: () => {
+      if (posicao !== posicaoVista) { posicaoVista = posicao; coletasNaPosicao = 0; }
+      coletasNaPosicao += 1;
+      const pedidos = [];
+      if (coletasNaPosicao >= 2) {
+        for (let i = 0; i < total; i += 1) {
+          const topo = i * alturaItem;
+          if (topo + alturaItem > posicao && topo < posicao + tela) {
+            pedidos.push({ id: `${2000000000000000 + i}:angmal`, titulo: '4 Garrafas Vinho Argentino Angelica Zapata Malbec', sku: 'angmal', quantidade: 1, status: 'Para enviar' });
+          }
+        }
+      }
+      return { pedidos, esperado: total, adegaDetectada: 'Adega Berne' };
+    },
+    posicao: () => posicao, altura: () => total * alturaItem, tela: () => tela,
+    rolar: (y) => { posicao = Math.max(0, Math.min(y, total * alturaItem - tela)); },
+    esperar: () => Promise.resolve(), progresso: () => {}, aguardarPausa: async () => {}, cancelado: () => false,
+  };
+  const leitura = await leitor.varrerPagina(env);
+  assert.strictEqual(leitura.pedidos.length, 8);
+  assert.strictEqual(leitor.contarPedidos(leitura.pedidos).totalGarrafas, 32);
+});
+
+checkAsync('varredura: altura oscilando no fim não trava a leitura', async () => {
+  const fake = paginaFake({ total: 3, esperado: 8 });
+  let oscila = 0;
+  const alturaOriginal = fake.env.altura;
+  fake.env.altura = () => alturaOriginal() + (oscila += 37) % 200;
+  const leitura = await leitor.varrerPagina(fake.env);
+  assert.strictEqual(leitura.pedidos.length, 3);
+  assert.strictEqual(leitura.cancelado, false);
+  assert.ok(leitura.diagnostico.passadas >= 1 && leitura.diagnostico.passos < 120, 'termina sem travar');
+});
+
+check('SKU angmal confirmado em tela = 4 Angélica Malbec', () => {
+  const r = leitor.contarPedidos([{ titulo: '4 Garrafas Vinho Argentino Angelica Zapata Malbec', sku: 'angmal', quantidade: 1, status: 'Para enviar' }]);
+  assert.strictEqual(r.totalGarrafas, 4);
+  assert.strictEqual(r.porVinho['Angélica Malbec'], 4);
+  assert.strictEqual(r.avisos.length, 0);
+});
+
 Promise.all(pendentes).then(() => {
   console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);
 });

@@ -50,6 +50,9 @@ const LeitorVinhos = (() => {
    * kit5 NÃO entra: em 17/12 ele apareceu num título de KIT 01. */
   const SKU_COMPOSICAO = {
     angelica4: { rotulo: 'Angélica Malbec (4 und)', garrafas: { [ANG_MAL]: 4 } },
+    /* Confirmado em tela real 25/12/2026 (Berne): "4 Garrafas Vinho
+     * Argentino Angelica Zapata Malbec", SKU angmal. */
+    angmal: { rotulo: 'Angélica Malbec (4 und)', garrafas: { [ANG_MAL]: 4 } },
     dvcai: { rotulo: 'Caixa com 6', garrafas: { [DV]: 6 } },
     kitt4: { rotulo: 'KIT 01', garrafas: KITS['KIT 01'] },
   };
@@ -389,9 +392,9 @@ const LeitorVinhos = (() => {
     const mapa = new Map();
     let esperado = null;
     let adegaDetectada = null;
-    let semNovos = 0;
-    let alturaAnterior = 0;
     let cancelado = false;
+    let passos = 0;
+    const inicio = env.agora ? env.agora() : Date.now();
     const pedidosVistos = () => {
       const numeros = new Set([...mapa.keys()].filter((id) => !id.startsWith('fp:')).map((id) => id.split(':')[0]));
       return numeros.size || mapa.size;
@@ -408,40 +411,69 @@ const LeitorVinhos = (() => {
       if (env.progresso) env.progresso(pedidosVistos(), esperado);
       return novos;
     };
-    env.rolar(0);
-    await env.esperar(250);
-    for (let passo = 0; passo < 300; passo += 1) {
-      if (env.aguardarPausa) await env.aguardarPausa();
-      if (env.cancelado && env.cancelado()) { cancelado = true; break; }
-      const novos = coletar();
-      const posicao = env.posicao();
-      const altura = env.altura();
-      const tela = env.tela();
-      const noFim = posicao + tela >= altura - 4;
-      const atingiuEsperado = esperado !== null && pedidosVistos() >= esperado;
-      if (noFim && atingiuEsperado && passo > 0) break;
-      if (noFim) {
-        /* No fim: espera carregar mais; para quando nada novo entra
-         * e a altura não cresce por algumas rodadas seguidas. */
-        if (novos === 0 && altura === alturaAnterior) {
-          semNovos += 1;
-          if (semNovos >= (esperado && !atingiuEsperado ? 4 : 2)) break;
-        } else semNovos = 0;
-        alturaAnterior = altura;
-        await env.esperar(500);
-        continue;
+    /* Espera adaptativa: a lista real demora a renderizar o card novo.
+     * Coleta em intervalos curtos até aparecer pedido novo ou estourar
+     * o teto — nunca espera fixa curta demais nem trava esperando. */
+    const esperarRenderizar = async (tetoMs) => {
+      let novos = 0;
+      for (let decorrido = 0; decorrido < tetoMs; decorrido += 200) {
+        await env.esperar(200);
+        novos += coletar();
+        if (novos > 0 && decorrido >= 200) break;
+        if (env.cancelado && env.cancelado()) break;
       }
-      semNovos = 0;
-      alturaAnterior = altura;
-      env.rolar(Math.min(posicao + Math.max(300, tela * 0.85), altura));
-      await env.esperar(350);
-      if (env.posicao() <= posicao + 2) {
-        semNovos += 1;
-        if (semNovos >= 3) break;
+      return novos;
+    };
+    const atingiuEsperado = () => esperado !== null && pedidosVistos() >= esperado;
+    let passadas = 0;
+    /* Até 2 passadas: se a primeira achou menos que o filtro mostra,
+     * volta ao topo e varre de novo mais devagar (card que não
+     * renderizou na descida costuma aparecer na segunda). */
+    while (passadas < 2 && !cancelado) {
+      passadas += 1;
+      env.rolar(0);
+      await esperarRenderizar(600);
+      let semNovosNoFim = 0;
+      let posicaoAnterior = -1;
+      for (let passo = 0; passo < 400; passo += 1) {
+        passos += 1;
+        if (env.aguardarPausa) await env.aguardarPausa();
+        if (env.cancelado && env.cancelado()) { cancelado = true; break; }
+        if ((env.agora ? env.agora() : Date.now()) - inicio > 120000) break;
+        const novos = coletar();
+        if (atingiuEsperado() && passo > 0) break;
+        const posicao = env.posicao();
+        const altura = env.altura();
+        const tela = env.tela();
+        const noFim = posicao + tela >= altura - 4;
+        const naoMoveu = posicao <= posicaoAnterior + 2 && passo > 0;
+        posicaoAnterior = posicao;
+        if (noFim || naoMoveu) {
+          /* Parada robusta: conta rodadas seguidas sem pedido novo,
+           * mesmo se a altura oscilar (widget/rodapé) — era isso que
+           * travava a leitura em 2 de 8 na tela real de 25/12/2026. */
+          if (novos === 0) {
+            semNovosNoFim += 1;
+            if (semNovosNoFim >= 5) break;
+          } else semNovosNoFim = 0;
+          await esperarRenderizar(800);
+          continue;
+        }
+        semNovosNoFim = 0;
+        /* Passo menor que meia tela: pulo grande passa por cima de
+         * card que a virtualização nem chega a renderizar. */
+        const passoPx = Math.max(240, Math.floor(tela * (passadas === 1 ? 0.45 : 0.3)));
+        env.rolar(Math.min(posicao + passoPx, altura));
+        await esperarRenderizar(1000);
       }
+      if (cancelado || atingiuEsperado()) break;
+      if (esperado === null) break;
     }
     if (!cancelado) coletar();
-    return { pedidos: [...mapa.values()], esperado, adegaDetectada, cancelado };
+    return {
+      pedidos: [...mapa.values()], esperado, adegaDetectada, cancelado,
+      diagnostico: { passadas, passos, encontrados: pedidosVistos(), esperado },
+    };
   }
 
   /* ---------- Painel ---------- */
@@ -495,6 +527,8 @@ const LeitorVinhos = (() => {
         acumulado = carregarAcumulado(localStorage, adega);
         pedidos = leitura.pedidos;
         resultado = contarPedidos(pedidos);
+        const diag = leitura.diagnostico;
+        const linhaDiag = `<p style="margin:4px 0 10px;color:#a9a49a">Diagnóstico: <b>${resultado.lidos} pedido(s) encontrado(s)</b>${leitura.esperado ? ` de <b>${leitura.esperado} vendas</b> no filtro` : ''}${diag ? ` · ${diag.passadas} passada(s)` : ''} · ${resultado.naoReconhecidos.length} não reconhecido(s) · ${resultado.devolucoes.length} devolução(ões) fora</p>`;
         const aviso = leitura.cancelado
           ? `<p style="${avisoEstilo}">⚠️ Leitura <b>cancelada</b> — contagem parcial da página. Clique em <b>Reler</b> para ler inteira.</p>`
           : (leitura.esperado && resultado.lidos < leitura.esperado
@@ -510,7 +544,7 @@ const LeitorVinhos = (() => {
         const avisosHtml = resultado.avisos.length
           ? `<h3>Avisos — conferir (${resultado.avisos.length})</h3><ul>${resultado.avisos.map((a) => `<li>${escapar(a)}</li>`).join('')}</ul>`
           : '';
-        corpo = `${avisoAdega}${avisoData}${aviso}
+        corpo = `${avisoAdega}${avisoData}${aviso}${linhaDiag}
           <h3 style="margin:16px 0 4px">1 · Página atual</h3>
           <p style="margin:4px 0 10px;color:#a9a49a">${resultado.lidos} pedido(s) lido(s) · ${resultado.contados} contado(s)</p>
           ${tabela(resultado.porVinho)}
@@ -528,7 +562,7 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS</h2>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor 25/12 b</span></h2>
           <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>
@@ -543,6 +577,7 @@ const LeitorVinhos = (() => {
           <button id="leitor-copiar" style="${terciario}">Copiar resumo</button>
           <button id="leitor-reler" style="${terciario}">Reler</button>
           <button id="leitor-zerar" style="${terciario}">Zerar total</button>
+          <button id="leitor-diagnostico" style="${terciario}">Copiar diagnóstico</button>
         </div>
         <p id="leitor-aviso" style="min-height:20px;color:#e8b07d;margin:10px 0 0">${mensagem ? escapar(mensagem) : ''}</p>
       </div>`;
@@ -589,6 +624,24 @@ const LeitorVinhos = (() => {
           ? 'Enviado aos Totais.'
           : 'Enviado aos Totais.';
       };
+      painel.querySelector('#leitor-diagnostico').onclick = async () => {
+        if (!resultado) { avisoEl().textContent = 'Nada para diagnosticar.'; return; }
+        const leitura = ultimaLeitura || {};
+        const linhas = [
+          `Diagnóstico do leitor — ${adega} — ${dataBR()}`,
+          `Encontrados: ${resultado.lidos}${leitura.esperado ? ` de ${leitura.esperado} vendas no filtro` : ''}`,
+          `Contados: ${resultado.contados} · Garrafas: ${resultado.totalGarrafas}`,
+          `Devoluções fora: ${resultado.devolucoes.length} · Ignorados: ${resultado.ignorados.length}`,
+          ...ordenarVinhos(resultado.porVinho).map(([v, q]) => `${v}: ${q}`),
+        ];
+        if (resultado.naoReconhecidos.length) {
+          linhas.push('Não reconhecidos:');
+          for (const i of resultado.naoReconhecidos) linhas.push(`- ${i.quantidade}x ${i.titulo}${i.motivo ? ` (${i.motivo})` : ''}`);
+        }
+        if (resultado.avisos.length) linhas.push('Avisos:', ...resultado.avisos.map((a) => `- ${a}`));
+        try { await navigator.clipboard.writeText(linhas.join('\n')); avisoEl().textContent = 'Diagnóstico copiado.'; }
+        catch { avisoEl().textContent = 'Não consegui copiar o diagnóstico.'; }
+      };
       painel.querySelector('#leitor-copiar').onclick = async () => {
         if (!resultado) { avisoEl().textContent = 'Nada para copiar.'; return; }
         const texto = acumulado.pedidos > 0
@@ -620,7 +673,7 @@ const LeitorVinhos = (() => {
         && typeof getComputedStyle === 'function'
         && /auto|scroll/.test(getComputedStyle(el).overflowY)) { rolador = el; break; }
     }
-    const posicaoOriginal = rolador ? rolador.scrollTop : window.scrollY;
+    const posicaoOriginal = Math.max(window.scrollY || 0, rolador ? rolador.scrollTop : 0);
     painel.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;width:min(360px,calc(100vw - 32px));font-family:system-ui,Roboto,Arial,sans-serif';
     painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #cf8a4b;border-radius:14px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
       <p style="margin:0 0 4px;font-weight:800">Lendo a página inteira…</p>
@@ -639,11 +692,23 @@ const LeitorVinhos = (() => {
     painel.querySelector('#leitor-cancelar').onclick = () => { estado.cancelado = true; };
     const env = {
       ler: () => lerPedidosDaPagina(document),
-      posicao: () => (rolador ? rolador.scrollTop : window.scrollY),
-      altura: () => (rolador ? rolador.scrollHeight
-        : Math.max(document.documentElement.scrollHeight, document.body.scrollHeight || 0)),
-      tela: () => (rolador ? rolador.clientHeight : window.innerHeight),
-      rolar: (y) => { if (rolador) rolador.scrollTop = y; else window.scrollTo(0, y); },
+      /* Rola janela E container interno: na lista real do ML não dá
+       * para saber qual dos dois dispara o carregamento, e escolher
+       * só um já deixou a leitura presa nos primeiros cards. */
+      posicao: () => Math.max(window.scrollY || 0, rolador ? rolador.scrollTop : 0),
+      altura: () => Math.max(
+        document.documentElement.scrollHeight, document.body.scrollHeight || 0,
+        rolador ? rolador.scrollHeight : 0),
+      tela: () => window.innerHeight,
+      rolar: (y) => {
+        window.scrollTo(0, y);
+        if (rolador) rolador.scrollTop = y;
+        try {
+          window.dispatchEvent(new Event('scroll'));
+          document.dispatchEvent(new Event('scroll'));
+          if (rolador) rolador.dispatchEvent(new Event('scroll', { bubbles: true }));
+        } catch { /* evento é só um empurrão para o lazy-load */ }
+      },
       esperar: dormir,
       cancelado: () => estado.cancelado,
       aguardarPausa: async () => { while (estado.pausado && !estado.cancelado) await dormir(200); },
