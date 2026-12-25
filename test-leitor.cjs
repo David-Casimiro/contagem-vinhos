@@ -62,8 +62,9 @@ check('Lacavi amanhã = 10 garrafas com a quebra certa', () => {
   });
 });
 
-/* (c) Devolução fora da conta e quantidade multiplicando. */
-check('devolução excluída; quantidade multiplica', () => {
+/* (c) Regra de 25/12: devolução CONTA (só cancelado fica fora);
+ * quantidade multiplicando. */
+check('devolução conta; quantidade multiplica', () => {
   const r = leitor.contarPedidos([
     pedido('Vinho Argentino Angélica Zapata Malbec 04 Und', 'angelica4', 3,
       'Devolução a caminho. Chegará entre 17 e 18 de dezembro. Retornará para você porque a entrega foi recusada.'),
@@ -71,9 +72,12 @@ check('devolução excluída; quantidade multiplica', () => {
     pedido('Kit Vinho Argentino Angelica, Dv Catena, El Enemigo E Alma', 'kitt4', 1,
       'Em devolução. Estamos devolvendo o produto ao centro de distribuição.'),
   ]);
-  assert.strictEqual(r.totalGarrafas, 12);
-  assert.deepStrictEqual(r.porVinho, { 'DV Cabernet Malbec': 12 });
-  assert.strictEqual(r.devolucoes.length, 2);
+  assert.strictEqual(r.totalGarrafas, 28);
+  assert.deepStrictEqual(r.porVinho, {
+    'Angélica Malbec': 13, 'DV Cabernet Malbec': 13, 'El Enemigo Malbec': 1, 'Alma Negra': 1,
+  });
+  assert.strictEqual(r.cancelados.length, 0);
+  assert.strictEqual(r.contados, 3);
 });
 
 /* Kits de referência e avulsos. */
@@ -149,8 +153,8 @@ check('DOM fake: quantidade/SKU/status vêm do card do próprio pedido', () => {
   assert.strictEqual(pedidos[0].sku, 'dvcai');
   assert.strictEqual(pedidos[1].quantidade, 2);
   const r = leitor.contarPedidos(pedidos);
-  assert.strictEqual(r.totalGarrafas, 6);
-  assert.strictEqual(r.devolucoes.length, 1);
+  assert.strictEqual(r.totalGarrafas, 14);
+  assert.strictEqual(r.cancelados.length, 0);
 });
 
 /* Execução repetida: clicar no favorito duas vezes na mesma página não pode
@@ -250,16 +254,16 @@ check('acumulador soma páginas, deduplica e zera', () => {
 
   let acum = leitor.carregarAcumulado(storage, 'Adega Berne');
   let soma = leitor.somarAoAcumulado(acum, pagina1);
-  assert.strictEqual(soma.novos, 5);
-  assert.strictEqual(soma.acumulado.totalGarrafas, 19);
+  assert.strictEqual(soma.novos, 6);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 23);
   assert.strictEqual(soma.acumulado.paginas, 1);
   leitor.salvarAcumulado(storage, soma.acumulado);
 
   acum = leitor.carregarAcumulado(storage, 'Adega Berne');
   soma = leitor.somarAoAcumulado(acum, pagina2);
   assert.strictEqual(soma.novos, 2);
-  assert.strictEqual(soma.acumulado.totalGarrafas, 29);
-  assert.strictEqual(soma.acumulado.pedidos, 7);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 33);
+  assert.strictEqual(soma.acumulado.pedidos, 8);
   assert.strictEqual(soma.acumulado.paginas, 2);
   leitor.salvarAcumulado(storage, soma.acumulado);
 
@@ -267,8 +271,8 @@ check('acumulador soma páginas, deduplica e zera', () => {
   acum = leitor.carregarAcumulado(storage, 'Adega Berne');
   soma = leitor.somarAoAcumulado(acum, pagina1);
   assert.strictEqual(soma.novos, 0);
-  assert.strictEqual(soma.jaEstavam, 5);
-  assert.strictEqual(soma.acumulado.totalGarrafas, 29);
+  assert.strictEqual(soma.jaEstavam, 6);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 33);
 
   /* Lacavi não mistura com Berne. */
   const lacavi = leitor.carregarAcumulado(storage, 'Lacavi');
@@ -276,7 +280,7 @@ check('acumulador soma páginas, deduplica e zera', () => {
   const somaLacavi = leitor.somarAoAcumulado(lacavi, pagina2);
   assert.strictEqual(somaLacavi.acumulado.totalGarrafas, 10);
   leitor.salvarAcumulado(storage, somaLacavi.acumulado);
-  assert.strictEqual(leitor.carregarAcumulado(storage, 'Adega Berne').totalGarrafas, 29);
+  assert.strictEqual(leitor.carregarAcumulado(storage, 'Adega Berne').totalGarrafas, 33);
 
   /* Zerar limpa só a adega. */
   leitor.zerarAcumulado(storage, 'Adega Berne');
@@ -379,20 +383,54 @@ check('SKU primário com fallback avisado', () => {
   assert.ok(r.avisos[0].includes('sku-novo-123'));
 });
 
-/* Risco 4: status de devolução/reembolso/troca; instrução não exclui. */
-check('devolução só por status; reembolso/troca cobertos', () => {
-  assert.strictEqual(leitor.ehDevolucao('Etiqueta pronta para impressão. Se quiser devolver, imprima a etiqueta.'), false);
-  assert.strictEqual(leitor.ehDevolucao('Devolução gratuita em 30 dias'), false);
-  assert.strictEqual(leitor.ehDevolucao('Cancelamento solicitado pelo comprador'), true);
-  assert.strictEqual(leitor.ehDevolucao('Reembolso em processamento'), true);
-  assert.strictEqual(leitor.ehDevolucao('Troca aprovada'), true);
-  assert.strictEqual(leitor.ehDevolucao('Em devolução'), true);
-  const status = leitor.extrairStatus('Alma Negra\n1 unidade\nSKU: x\nEtiqueta pronta para impressão\nBotão devolver produto');
-  assert.strictEqual(leitor.ehDevolucao(status), false);
+/* Regra de 25/12/2026: conta TODOS os pedidos independente da etapa,
+ * exceto pedido cancelado. Devolução/reembolso/troca contam;
+ * cancelamento só solicitado conta; instrução não exclui. */
+check('todas as etapas contam; só cancelado fica fora', () => {
+  const etapasQueContam = [
+    'Etiqueta pronta para impressão. Você tem até amanhã para despachar.',
+    'Preparando o envio',
+    'Enviado. A caminho do comprador.',
+    'Entregue',
+    'Em devolução. Estamos devolvendo o produto.',
+    'Devolução a caminho. Retornará para você.',
+    'Reembolso em processamento',
+    'Estorno aprovado',
+    'Troca aprovada',
+    'Cancelamento solicitado pelo comprador',
+    'Se quiser cancelar, fale com o comprador.',
+    'Devolução gratuita em 30 dias',
+  ];
+  for (const status of etapasQueContam) {
+    assert.strictEqual(leitor.ehCancelado(status), false, status);
+    const r = leitor.contarPedidos([pedido('Alma Negra', '', 1, status)]);
+    assert.strictEqual(r.totalGarrafas, 1, status);
+    assert.strictEqual(r.cancelados.length, 0, status);
+  }
+  const cancelados = [
+    'Pedido cancelado', 'Venda cancelada', 'Compra cancelada',
+    'Cancelamos a venda', 'Cancelamento aprovado', 'Cancelamento concluído',
+  ];
+  for (const status of cancelados) {
+    assert.strictEqual(leitor.ehCancelado(status), true, status);
+    const r = leitor.contarPedidos([pedido('Alma Negra', '', 1, status)]);
+    assert.strictEqual(r.totalGarrafas, 0, status);
+    assert.strictEqual(r.cancelados.length, 1, status);
+  }
+  const status = leitor.extrairStatus('Alma Negra\n1 unidade\nSKU: x\nEtiqueta pronta para impressão\nBotão cancelar compra');
+  assert.strictEqual(leitor.ehCancelado(status), false);
+  /* Resumo mostra cancelados fora, sem falar em devolução fora. */
+  const r = leitor.contarPedidos([
+    pedido('Alma Negra', '', 1, 'Pedido cancelado'),
+    pedido('Cordeiro', '', 1, 'Em devolução'),
+  ]);
+  const texto = leitor.resumoTexto('Lacavi', r);
+  assert.ok(texto.includes('Cancelados fora da conta: 1'));
+  assert.ok(texto.includes('Cordeiro: 1'));
 });
 
 /* Risco 5: pack com vários itens mantém status do pedido; qtd formatos. */
-check('DOM pack: devolução do pedido vale para os itens', () => {
+check('DOM pack: status do pedido vale para os itens (devolução conta)', () => {
   const linkA = { href: 'https://produto.mercadolivre.com.br/MLB-a', innerText: 'Alma Negra', parentElement: null };
   const linkB = { href: 'https://produto.mercadolivre.com.br/MLB-b', innerText: 'Cordeiro', parentElement: null };
   const cardA = { innerText: 'Alma Negra\nQtd: 2', parentElement: null, querySelectorAll: () => [linkA] };
@@ -409,8 +447,13 @@ check('DOM pack: devolução do pedido vale para os itens', () => {
   assert.strictEqual(pedidos[0].quantidade, 2);
   assert.strictEqual(adegaDetectada, 'Lacavi');
   const r = leitor.contarPedidos(pedidos);
-  assert.strictEqual(r.totalGarrafas, 0);
-  assert.strictEqual(r.devolucoes.length, 2);
+  assert.strictEqual(r.totalGarrafas, 3);
+  assert.strictEqual(r.cancelados.length, 0);
+  /* Mesmo pack, mas cancelado: nenhum item entra. */
+  const cancelado = pedidos.map((p) => ({ ...p, status: 'Pedido cancelado' }));
+  const rc = leitor.contarPedidos(cancelado);
+  assert.strictEqual(rc.totalGarrafas, 0);
+  assert.strictEqual(rc.cancelados.length, 2);
 });
 
 /* Risco 6: data no acumulador/resumo/Totais e aviso de mistura. */

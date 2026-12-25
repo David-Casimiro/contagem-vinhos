@@ -126,7 +126,7 @@ const html = `<!DOCTYPE html>
       <li>Toque em <b>Somar esta página ao total</b>. Mais de 50 pedidos? Próxima página e some de novo — não duplica.</li>
       <li><b>3 ·</b> Toque em <b>Enviar aos Totais</b> e copie o relatório lá.</li>
     </ol>
-    <p class="aviso">Devolução fica fora. O que ele não reconhecer aparece à parte para conferir — nunca inventa composição. Contagem nova? <b>Zerar total</b> no painel.</p>
+    <p class="aviso">Conta todos os pedidos, em qualquer etapa — só pedido cancelado fica fora. O que ele não reconhecer aparece à parte para conferir — nunca inventa composição. Contagem nova? <b>Zerar total</b> no painel.</p>
   </section>
 
   <p style="margin-top:20px"><a href="./">← Voltar à Contagem de Vinhos</a></p>
