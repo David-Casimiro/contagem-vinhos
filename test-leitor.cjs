@@ -390,6 +390,9 @@ check('só etapa a enviar conta; outras etapas fora', () => {
     'A enviar',
     'Preparando o envio',
     'Aguardando coleta',
+    'Etiquetas para imprimir',
+    'Em processamento',
+    'Por envio padrão',
     'Etiqueta pronta. Se quiser devolver, imprima a etiqueta de devolução gratuita.',
     '',
   ];
@@ -430,6 +433,14 @@ check('só etapa a enviar conta; outras etapas fora', () => {
   assert.ok(texto.includes('Fora da conta (não estão a enviar): 2'));
   assert.ok(texto.includes('Alma Negra: 1'));
   assert.ok(!texto.includes('Cordeiro:'));
+  /* Exemplo do print de David: Próximos dias, grupo Agências ML
+   * Segunda-feira com 8 = 5 etiquetas + 2 processamento + 1 padrão. */
+  const pagina = 'Envios de hoje Próximos dias 22\nAgências Mercado Livre | Segunda-feira 8\nEtiquetas para imprimir 5\nEm processamento 2\nPor envio padrão 1';
+  assert.strictEqual(leitor.detectarEsperado(pagina), 8);
+  assert.strictEqual(leitor.detectarEsperado('Próximos dias\n8 vendas'), 8);
+  assert.strictEqual(leitor.detectarEsperado('Vendas'), null);
+  /* Reembolso em processamento continua fora, não é subetapa de envio. */
+  assert.strictEqual(leitor.etapaDoPedido('Reembolso em processamento'), 'outra');
 });
 
 /* Risco 5: pack com vários itens mantém status do pedido; qtd formatos. */

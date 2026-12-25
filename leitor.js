@@ -69,21 +69,8 @@ const LeitorVinhos = (() => {
    * status real. Frase instrucional/botão ("se quiser devolver",
    * "devolução gratuita", "cancelar compra") nunca exclui pedido bom.
    * Status sem etapa reconhecida conta (filtro presumido "a enviar"). */
-  const FRASES_A_ENVIAR = [
-    /\ba enviar\b/, /etiqueta pronta/, /para despachar/, /despachar ate/,
-    /aguardando (envio|despacho|coleta)/, /pendente de envio/,
-    /preparando (o envio|seu pedido|a encomenda)/, /imprima a etiqueta/,
-    /coleta agendada/,
-  ];
-  const FRASES_OUTRA_ETAPA = [
-    /\benviado\b/, /despachado/, /postado/, /a caminho/, /em transito/,
-    /saiu para entrega/, /\bentregue\b/, /entrega (concluida|realizada)/,
-    /pedido cancelado/, /venda cancelada/, /compra cancelada/,
-    /cancelamos a venda/, /cancelamento/,
-    /em devolucao/, /devolucao (a caminho|solicitada|aprovada|em andamento|concluida)/,
-    /estamos devolvendo/, /retornara para voce/, /produto devolvido/,
-    /reembolso/, /estorno/, /troca (solicitada|aprovada|a caminho|em andamento|concluida)/,
-  ];
+  const RE_A_ENVIAR = /\ba enviar\b|etiqueta pronta|etiquetas? para imprimir|para despachar|despachar ate|aguardando (envio|despacho|coleta)|pendente de envio|preparando (o envio|seu pedido|a encomenda)|imprima a etiqueta|coleta agendada|\bem processamento\b|envio padrao/;
+  const RE_OUTRA_ETAPA = /\benviado\b|despachado|postado|a caminho|em transito|saiu para entrega|\bentregue\b|entrega (concluida|realizada)|pedido cancelado|venda cancelada|compra cancelada|cancelamos a venda|cancelamento|em devolucao|devolucao (a caminho|solicitada|aprovada|em andamento|concluida)|estamos devolvendo|retornara para voce|produto devolvido|reembolso|estorno|troca (solicitada|aprovada|a caminho|em andamento|concluida)/;
   /* Retorna 'a-enviar' | 'outra' | 'desconhecida'. */
   const etapaDoPedido = (texto) => {
     const t = normalizar(texto)
@@ -92,8 +79,8 @@ const LeitorVinhos = (() => {
       .replace(/devolucao gratuita/g, '')
       .replace(/prazo (para|de) devolucao[^.]*/g, '')
       .replace(/cancelar (a )?(compra|venda|pedido)/g, '');
-    if (FRASES_OUTRA_ETAPA.some((re) => re.test(t))) return 'outra';
-    if (FRASES_A_ENVIAR.some((re) => re.test(t))) return 'a-enviar';
+    if (RE_OUTRA_ETAPA.test(t)) return 'outra';
+    if (RE_A_ENVIAR.test(t)) return 'a-enviar';
     return 'desconhecida';
   };
   const contaNaEtapa = (texto) => etapaDoPedido(texto) !== 'outra';
@@ -102,7 +89,7 @@ const LeitorVinhos = (() => {
    * nem título como se fosse status). */
   function extrairStatus(textoCard) {
     const linhas = String(textoCard || '').split('\n').map((l) => l.trim()).filter(Boolean);
-    const deStatus = linhas.filter((l) => /devolu|cancel|reembolso|estorno|troca|etiqueta|despach|entreg|a caminho|preparando|retornar|aguardando|imprimir|a enviar|enviado|postado|coleta|transito/i.test(normalizar(l)));
+    const deStatus = linhas.filter((l) => /devolu|cancel|reembolso|estorno|troca|etiqueta|despach|entreg|a caminho|preparando|retornar|aguardando|imprimir|a enviar|enviado|postado|coleta|transito|processamento|envio padrao/i.test(normalizar(l)));
     return deStatus.join('. ');
   }
 
@@ -370,6 +357,19 @@ const LeitorVinhos = (() => {
     return null;
   }
 
+  /* Total esperado do grupo/filtro aberto. No grupo "a enviar" o ML
+   * mostra as subetapas (Etiquetas para imprimir 5, Em processamento 2,
+   * Por envio padrão 1): a soma fecha o grupo (8). Sem subetapas, usa
+   * "N vendas" do filtro. */
+  function detectarEsperado(textoPagina) {
+    const t = normalizar(textoPagina);
+    let soma = 0;
+    for (const m of t.matchAll(/(?:etiquetas? para imprimir|em processamento|por envio padrao)\s*(\d+)/g)) soma += +m[1];
+    if (soma > 0) return soma;
+    const vendas = t.match(/(\d+)\s+vendas\b/);
+    return vendas ? +vendas[1] : null;
+  }
+
   function lerPedidosDaPagina(doc) {
     const links = [...doc.querySelectorAll('a[href*="produto.mercadolivre.com.br"]')]
       .filter((link) => (link.innerText || '').trim().length > 3);
@@ -395,9 +395,10 @@ const LeitorVinhos = (() => {
         status: extrairStatus(textoPedido),
       });
     }
-    const esperado = (doc.body.innerText || '').match(/(\d+)\s+vendas\b/i);
-    const adegaDetectada = detectarAdega(`${doc.title || ''}\n${(doc.body.innerText || '').slice(0, 4000)}`);
-    return { pedidos, esperado: esperado ? parseInt(esperado[1], 10) : null, adegaDetectada };
+    const textoPagina = doc.body.innerText || '';
+    const esperado = detectarEsperado(textoPagina);
+    const adegaDetectada = detectarAdega(`${doc.title || ''}\n${textoPagina.slice(0, 4000)}`);
+    return { pedidos, esperado, adegaDetectada };
   }
 
   /* ---------- Varredura da página inteira ----------
@@ -579,7 +580,7 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor 25/12 d</span></h2>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor 25/12 e</span></h2>
           <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>
@@ -743,7 +744,7 @@ const LeitorVinhos = (() => {
         renderizar(`Não consegui ler a página inteira: ${erro.message || erro}`);
       });
   }
-  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, etapaDoPedido, contaNaEtapa, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
+  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, etapaDoPedido, contaNaEtapa, detectarEsperado, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
     novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite };
 })();
 
