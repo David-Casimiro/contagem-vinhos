@@ -89,12 +89,17 @@ const html = `<!DOCTYPE html>
   nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
   nav a{min-height:48px;display:inline-flex;align-items:center;padding:0 18px;border:1.5px solid var(--border);border-radius:999px;color:var(--text);text-decoration:none;font-weight:700;background:var(--surface)}
   nav a[aria-current="page"]{background:var(--accent-bright);color:var(--on-accent);border-color:transparent}
+  :focus-visible{outline:3px solid var(--accent-bright);outline-offset:2px}
+  .passos{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:0;list-style:none}
+  .passos li{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--dim);margin:0}
+  .passos b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-bright);color:var(--on-accent)}
 </style>
 </head>
 <body>
 <main class="wrap">
   <h1>LEITOR DE TELA</h1>
-  <p class="sub">Conta as garrafas direto na página de Vendas do Mercado Livre — sem baixar Excel, sem login novo. A leitura é local, no seu navegador: nada é enviado para fora e nenhum pedido é alterado.</p>
+  <p class="sub">Conta as garrafas na página de Vendas do Mercado Livre. Leitura local: nada sai do navegador e nenhum pedido é alterado.</p>
+  <ol class="passos" aria-label="Como usar"><li><b>1</b> Instalar</li><li><b>2</b> Contar</li><li><b>3</b> Enviar aos Totais</li></ol>
   <nav>
     <a href="./">Contagem</a>
     <a href="leitor.html" aria-current="page">Leitor</a>
@@ -102,26 +107,25 @@ const html = `<!DOCTYPE html>
   </nav>
 
   <section class="card">
-    <h2>Instalar (uma vez, em cada navegador)</h2>
+    <h2>1 · Instalar (uma vez por navegador)</h2>
     <ol>
       <li>Mostre a barra de favoritos: <code>Ctrl</code> + <code>Shift</code> + <code>B</code> (Chrome e Brave).</li>
       <li>Arraste este botão para a barra de favoritos:</li>
     </ol>
     <p><a class="arrastar" href="${bookmarklet}">Contar vinhos</a></p>
-    <p class="aviso">Chrome é a <b>Adega Berne</b> e Brave é a <b>Lacavi</b> — instale nos dois. Se arrastar não funcionar, clique com o botão direito no botão, copie o endereço do link e crie um favorito manual colando esse endereço.</p>
-    <p class="aviso"><b>Já tinha instalado?</b> Apague o favorito antigo e arraste este botão novo uma vez em cada navegador (a versão antiga só funcionava no primeiro clique). Depois disso, pode clicar no favorito quantas vezes quiser, sem arrastar de novo.</p>
+    <p class="aviso">Chrome = <b>Adega Berne</b> · Brave = <b>Lacavi</b>. Instale nos dois.</p>
+    <p class="aviso"><b>Já tinha?</b> Apague o favorito antigo e arraste este novo uma vez em cada navegador.</p>
   </section>
 
   <section class="card">
-    <h2>Usar</h2>
+    <h2>2 · Contar</h2>
     <ol>
-      <li>Abra a lista de <b>Vendas</b> do Mercado Livre já filtrada para o dia (ex.: pedidos para amanhã) e role até o fim para carregar todos os pedidos.</li>
-      <li>Clique no favorito <b>Contar vinhos</b> e confira a adega no painel (Berne ou Lacavi — ele lembra da última vez).</li>
-      <li>Toque em <b>Somar esta página ao total</b>. O Mercado Livre mostra até 50 pedidos por página: se houver mais, vá à próxima página, clique no favorito de novo e some de novo — o total acumula, e somar a mesma página duas vezes não duplica.</li>
-      <li>Terminou? Toque em <b>Enviar para o site</b> para ver o total na aba <a href="totais.html">Totais</a>, ou em <b>Copiar resumo</b> para colar onde quiser.</li>
-      <li>Para começar uma contagem nova, toque em <b>Zerar total acumulado</b> no painel.</li>
+      <li>Abra <b>Vendas</b> no Mercado Livre, filtrado para o dia, e role até o fim.</li>
+      <li>Clique no favorito <b>Contar vinhos</b> e confira a adega.</li>
+      <li>Toque em <b>Somar esta página ao total</b>. Mais de 50 pedidos? Próxima página e some de novo — não duplica.</li>
+      <li><b>3 ·</b> Toque em <b>Enviar aos Totais</b> e copie o relatório lá.</li>
     </ol>
-    <p class="aviso">Devoluções ficam fora da conta e aparecem listadas à parte. Título que o leitor não reconhecer também aparece à parte, para conferir na mão — ele nunca inventa composição. Se a página mostrar mais vendas do que pedidos lidos, o painel avisa para rolar até o fim e reler.</p>
+    <p class="aviso">Devolução fica fora. O que ele não reconhecer aparece à parte para conferir — nunca inventa composição. Contagem nova? <b>Zerar total</b> no painel.</p>
   </section>
 
   <p style="margin-top:20px"><a href="./">← Voltar à Contagem de Vinhos</a></p>

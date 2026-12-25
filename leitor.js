@@ -407,6 +407,7 @@ const LeitorVinhos = (() => {
     const botao = 'flex:1;border-radius:12px;min-height:52px;font-size:15px;font-weight:800;cursor:pointer;padding:8px';
     const primario = `${botao};background:#e0a05e;color:#1c130a;border:0`;
     const secundario = `${botao};background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d`;
+    const terciario = 'flex:1;border-radius:10px;min-height:48px;font-size:13px;font-weight:700;cursor:pointer;padding:8px;background:transparent;border:1px solid #33322f;color:#a9a49a';
 
     let adegaManual = null;
     const renderizar = (mensagem) => {
@@ -431,8 +432,8 @@ const LeitorVinhos = (() => {
           ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">Página mostra <b>${leitura.esperado} vendas</b>, só <b>${resultado.lidos} pedido(s)</b> carregados. Role até o fim e clique em <b>Reler</b>.</p>`
           : '';
         const avisoAdega = adegaDetectada
-          ? `<p style="background:#22301e;border:1px solid #7ba05b;border-radius:10px;padding:10px 12px">Conta detectada: <b>${escapar(adegaDetectada)}</b>. Somar na adega errada sobrescreve o total dela.</p>`
-          : `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">Não detectei a conta. <b>Confira a adega</b> antes de somar/enviar (Chrome = Berne, Brave = Lacavi).</p>`;
+          ? `<p style="background:#22301e;border:1px solid #7ba05b;border-radius:10px;padding:10px 12px">Conta detectada: <b>${escapar(adegaDetectada)}</b> ✓</p>`
+          : `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px"><b>Confira a adega</b> antes de somar (Chrome = Berne, Brave = Lacavi).</p>`;
         const refAcum = acumulado.atualizadoEm || acumulado.iniciadoEm;
         const avisoData = (acumulado.pedidos > 0 && refAcum && diaSP(refAcum) !== diaSP())
           ? `<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px">⚠️ Total acumulado de <b>${dataBR(refAcum)}</b>, não de hoje (${dataBR()}). Zere antes de somar contagem nova.</p>`
@@ -441,7 +442,7 @@ const LeitorVinhos = (() => {
           ? `<h3>Avisos — conferir (${resultado.avisos.length})</h3><ul>${resultado.avisos.map((a) => `<li>${escapar(a)}</li>`).join('')}</ul>`
           : '';
         corpo = `${avisoAdega}${avisoData}${aviso}
-          <h3 style="margin:16px 0 4px">Página atual</h3>
+          <h3 style="margin:16px 0 4px">1 · Página atual</h3>
           <p style="margin:4px 0 10px;color:#a9a49a">${resultado.lidos} pedido(s) lido(s) · ${resultado.contados} contado(s)</p>
           ${tabela(resultado.porVinho)}
           <p style="font-size:20px;font-weight:800;margin:14px 0 4px">Total da página: ${resultado.totalGarrafas} garrafa(s)</p>
@@ -449,7 +450,7 @@ const LeitorVinhos = (() => {
           ${listaItens('Não reconhecidos — conferir na mão', resultado.naoReconhecidos)}
           ${listaItens('Ignorados (não é vinho)', resultado.ignorados)}
           ${avisosHtml}
-          <h3 style="margin:20px 0 4px">Total acumulado — ${escapar(adega)}</h3>
+          <h3 style="margin:20px 0 4px">2 · Total acumulado — ${escapar(adega)}</h3>
           <p style="margin:4px 0 10px;color:#a9a49a">${acumulado.pedidos} pedido(s) somado(s) em ${acumulado.paginas} página(s)${refAcum ? ` · atualizado em ${dataBR(refAcum)}` : ''}</p>
           ${acumulado.pedidos ? tabela(acumulado.porVinho) : '<p style="color:#a9a49a">Nada somado ainda. Use “Somar esta página ao total”.</p>'}
           <p style="font-size:20px;font-weight:800;margin:14px 0 4px">Total acumulado: ${acumulado.totalGarrafas} garrafa(s)</p>`;
@@ -458,8 +459,8 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.06em">CONTAGEM DE VINHOS</h2>
-          <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:44px;padding:0 14px;font-weight:700;cursor:pointer">Fechar</button>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS</h2>
+          <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>
         <select id="leitor-adega" style="width:100%;min-height:48px;border-radius:10px;border:1.5px solid #33322f;background:#232326;color:#ece9e2;font-size:16px;padding:0 12px">
@@ -467,14 +468,12 @@ const LeitorVinhos = (() => {
           <option ${adega === 'Lacavi' ? 'selected' : ''}>Lacavi</option>
         </select>
         ${corpo}
-        <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
-          <button id="leitor-somar" style="${primario}">Somar esta página ao total</button>
-          <button id="leitor-enviar" style="${secundario}">Enviar para o site</button>
-        </div>
+        <button id="leitor-somar" style="${primario};width:100%;margin-top:18px">Somar esta página ao total</button>
+        <button id="leitor-enviar" style="${secundario};width:100%;margin-top:8px">3 · Enviar para o site</button>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-          <button id="leitor-copiar" style="${secundario}">Copiar resumo</button>
-          <button id="leitor-reler" style="${secundario}">Reler</button>
-          <button id="leitor-zerar" style="${secundario}">Zerar total acumulado</button>
+          <button id="leitor-copiar" style="${terciario}">Copiar resumo</button>
+          <button id="leitor-reler" style="${terciario}">Reler</button>
+          <button id="leitor-zerar" style="${terciario}">Zerar total</button>
         </div>
         <p id="leitor-aviso" style="min-height:20px;color:#e8b07d;margin:10px 0 0">${mensagem ? escapar(mensagem) : ''}</p>
       </div>`;
@@ -511,15 +510,15 @@ const LeitorVinhos = (() => {
       painel.querySelector('#leitor-zerar').onclick = () => {
         if (typeof confirm === 'function' && !confirm(`Zerar o total acumulado da ${adega}?`)) return;
         zerarAcumulado(localStorage, adega);
-        renderizar('Total zerado. Contagem nova liberada.');
+        renderizar('Total zerado.');
       };
       painel.querySelector('#leitor-enviar').onclick = () => {
         if (!resultado) { avisoEl().textContent = 'Nada para enviar.'; return; }
         const dados = dadosParaSite(adega, acumulado, resultado);
         window.open(urlEnviarParaSite(dados), '_blank');
         avisoEl().textContent = dados.acumulado
-          ? 'Total acumulado enviado aos Totais.'
-          : 'Página enviada aos Totais.';
+          ? 'Enviado aos Totais.'
+          : 'Enviado aos Totais.';
       };
       painel.querySelector('#leitor-copiar').onclick = async () => {
         if (!resultado) { avisoEl().textContent = 'Nada para copiar.'; return; }

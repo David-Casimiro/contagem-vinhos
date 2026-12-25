@@ -8,8 +8,8 @@
 <title>Totais — Contagem de Vinhos</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <style>
-  :root{color-scheme:light dark;--bg:#f2f1ee;--surface:#fff;--text:#1d1d20;--dim:#55534e;--border:#d8d5cd;--accent:#a05e2c;--accent-bright:#c07f3e;--on-accent:#1c130a;--radius:14px;--shadow:0 1px 2px rgb(23 23 26/.06),0 8px 24px rgb(23 23 26/.06)}
-  @media(prefers-color-scheme:dark){:root{--bg:#131315;--surface:#1c1c1f;--text:#ece9e2;--dim:#a9a49a;--border:#33322f;--accent:#cf8a4b;--accent-bright:#e0a05e;--shadow:0 1px 2px rgb(0 0 0/.35),0 8px 24px rgb(0 0 0/.3)}}
+  :root{color-scheme:light dark;--bg:#f2f1ee;--surface:#fff;--text:#1d1d20;--dim:#55534e;--border:#d8d5cd;--accent:#a05e2c;--accent-bright:#c07f3e;--on-accent:#1c130a;--radius:16px;--warn-bg:#f7e8d5;--warn-border:#c07f3e;--shadow:0 1px 2px rgb(23 23 26/.06),0 8px 24px rgb(23 23 26/.06)}
+  @media(prefers-color-scheme:dark){:root{--bg:#131315;--surface:#1c1c1f;--text:#ece9e2;--dim:#a9a49a;--border:#33322f;--accent:#cf8a4b;--accent-bright:#e0a05e;--warn-bg:#3a2c1e;--warn-border:#cf8a4b;--shadow:0 1px 2px rgb(0 0 0/.35),0 8px 24px rgb(0 0 0/.3)}}
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
   .wrap{max-width:860px;margin:0 auto;padding:24px 16px 48px}
@@ -33,13 +33,33 @@
   .secundario{background:transparent;border:1.5px solid var(--accent);color:var(--accent)}
   .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .aviso{color:var(--accent);min-height:24px;margin:10px 0 0}
-  .explicacao{color:var(--dim);font-size:15px}
+  .explicacao{color:var(--dim);font-size:15px;margin:0}
+  :focus-visible{outline:3px solid var(--accent-bright);outline-offset:2px}
+  .passos{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:0;list-style:none}
+  .passos li{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--dim)}
+  .passos b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-bright);color:var(--on-accent)}
+  .passo-titulo{display:flex;align-items:center;gap:10px;margin:0 0 6px}
+  .passo-titulo b{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--accent-bright);color:var(--on-accent)}
+  .passo-titulo h2{margin:0}
+  .alerta{background:var(--warn-bg);border:1px solid var(--warn-border);border-radius:12px;padding:12px 14px;margin:0 0 12px}
+  .vazio{border:1.5px dashed var(--border);border-radius:12px;padding:16px;text-align:center}
+  .vazio a{color:var(--accent);font-weight:800}
+  .compra-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:10px}
+  .compra-item{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--border);border-radius:12px;padding:6px 6px 6px 14px}
+  .compra-item input{width:80px;min-height:48px;border-radius:10px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);padding:0 10px;font:inherit;text-align:right}
+  .rotulo{display:block;margin:16px 0 6px;font-weight:700}
+  details.card summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:800;font-size:1.05rem}
+  .acoes .primario{flex:1;min-width:min(100%,240px)}
+  @media(max-width:560px){.wrap{padding:16px 12px 40px}.card{padding:16px}button{width:100%}.acoes .secundario{width:auto;flex:1}}
 </style>
 </head>
 <body>
 <main class="wrap">
   <h1>TOTAIS POR ADEGA</h1>
-  <p class="sub">Quantidade de cada garrafa na Adega Berne, na Lacavi e nas duas juntas.</p>
+  <p class="sub">Confira as garrafas e copie o relatório para a Bruna.</p>
+  <ol class="passos" aria-label="Como usar">
+    <li><b>1</b> Conferir</li><li><b>2</b> Compra manual</li><li><b>3</b> Copiar relatório</li>
+  </ol>
   <nav>
     <a href="./">Contagem</a>
     <a href="leitor.html">Leitor</a>
@@ -47,39 +67,43 @@
   </nav>
 
   <div id="avisos-data"></div>
+  <div class="passo-titulo"><b>1</b><h2>Confira as garrafas</h2></div>
   <div class="grade" id="grade"></div>
 
   <section class="card" style="margin-top:14px">
-    <h2>Relatório para a Bruna</h2>
-    <p class="explicacao">Lacave, Berni e Total De Vendas saem automáticos da contagem, com a data de hoje. Confira, edite se precisar e copie para colar no WhatsApp.</p>
-    <label for="relatorio" style="display:block;margin:10px 0 6px;font-weight:700">Relatório (editável)</label>
+    <div class="passo-titulo"><b>2</b><h2>Garrafas Para Compra</h2></div>
+    <p class="explicacao">Manual, pelo estoque. Preencha só o que vai comprar — nada é calculado das vendas.</p>
+    <div id="compra-campos" class="compra-grade"></div>
+    <label class="rotulo" for="relatorio-compra">Bloco de compra (editável)</label>
+    <textarea id="relatorio-compra" style="min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace"></textarea>
+    <div class="acoes">
+      <button class="primario" id="copiar-compra">Copiar bloco de compra</button>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:14px">
+    <div class="passo-titulo"><b>3</b><h2>Relatório para a Bruna</h2></div>
+    <p class="explicacao">Automático da contagem, com a data de hoje. Confira e copie para o WhatsApp.</p>
+    <label class="rotulo" for="relatorio">Relatório (editável)</label>
     <textarea id="relatorio" style="min-height:300px;font-family:ui-monospace,Menlo,Consolas,monospace"></textarea>
     <div class="acoes">
       <button class="primario" id="copiar-relatorio">Copiar relatório</button>
       <button class="secundario" id="gerar-relatorio">Gerar de novo</button>
     </div>
-    <h3 style="margin:22px 0 4px">Garrafas Para Compra (manual)</h3>
-    <p class="explicacao">Este bloco é pelo estoque, não pelas vendas: escolha os vinhos e as quantidades. Nada é calculado automaticamente.</p>
-    <div id="compra-campos" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:10px"></div>
-    <label for="relatorio-compra" style="display:block;margin:14px 0 6px;font-weight:700">Bloco de compra (editável)</label>
-    <textarea id="relatorio-compra" style="min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace"></textarea>
-    <div class="acoes">
-      <button class="primario" id="copiar-compra">Copiar bloco de compra</button>
-    </div>
     <p class="aviso" id="aviso-relatorio" role="status"></p>
   </section>
 
-  <section class="card" style="margin-top:14px">
-    <h2>Juntar a outra adega aqui</h2>
-    <p class="explicacao">Cada navegador guarda o seu total: o Chrome recebe direto a Adega Berne e o Brave, a Lacavi — eles não se falam sozinhos. Para ver as duas juntas neste navegador, copie o resumo no painel do leitor da outra adega e cole aqui.</p>
-    <label for="colar" style="display:block;margin:10px 0 6px;font-weight:700">Colar total da outra adega</label>
+  <details class="card" style="margin-top:14px">
+    <summary>Falta a outra adega? Juntar aqui</summary>
+    <p class="explicacao">Chrome guarda a Berne e Brave guarda a Lacavi. Copie o resumo no leitor da outra adega e cole aqui.</p>
+    <label class="rotulo" for="colar">Colar total da outra adega</label>
     <textarea id="colar" placeholder="Cole aqui o resumo copiado pelo botão “Copiar resumo” do leitor…"></textarea>
     <div class="acoes">
       <button class="primario" id="adicionar">Adicionar total colado</button>
       <button class="secundario" id="limpar">Limpar totais</button>
     </div>
     <p class="aviso" id="aviso" role="status"></p>
-  </section>
+  </details>
 </main>
 <script src="totais.js"></script>
 <script>
@@ -106,7 +130,7 @@
       .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); })
       .map(function (par) { return '<tr><td>' + escapar(par[0]) + '</td><td class="qtd">' + par[1] + '</td></tr>'; })
       .join('');
-    return linhas ? '<table>' + linhas + '</table>' : '<p class="vazio">Nenhum total recebido ainda.</p>';
+    return linhas ? '<table>' + linhas + '</table>' : '<p class="vazio">Nenhum total ainda.<br><a href="leitor.html">Contar no Mercado Livre →</a></p>';
   }
   function quando(iso) {
     if (!iso) return 'sem atualização ainda';
@@ -122,7 +146,7 @@
     var totais = TotaisVinhos.carregar(localStorage);
     var avisos = TotaisVinhos.avisosDatas(totais);
     document.getElementById('avisos-data').innerHTML = avisos.map(function (a) {
-      return '<p style="background:#3a2c1e;border:1px solid #cf8a4b;border-radius:10px;padding:10px 12px;color:#ece9e2">⚠️ ' + escapar(a) + '</p>';
+      return '<p class="alerta" role="alert">⚠️ ' + escapar(a) + '</p>';
     }).join('');
     document.getElementById('relatorio').value = TotaisVinhos.gerarRelatorioBruna(totais);
     var combinado = TotaisVinhos.combinar(totais);
@@ -136,9 +160,8 @@
   }
   var camposCompra = document.getElementById('compra-campos');
   camposCompra.innerHTML = TotaisVinhos.VINHOS.map(function (vinho, i) {
-    return '<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 12px">'
-      + '<span>' + escapar(vinho) + '</span>'
-      + '<input type="number" min="0" step="1" value="0" data-compra="' + i + '" aria-label="Quantidade para comprar de ' + escapar(vinho) + '" style="width:76px;min-height:44px;border-radius:8px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);padding:0 10px;font:inherit;text-align:right"></label>';
+    return '<label class="compra-item"><span>' + escapar(vinho) + '</span>'
+      + '<input type="number" min="0" step="1" value="0" inputmode="numeric" data-compra="' + i + '" aria-label="Quantidade para comprar de ' + escapar(vinho) + '"></label>';
   }).join('');
   function atualizarCompra() {
     var manual = {};
