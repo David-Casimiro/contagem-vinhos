@@ -279,7 +279,7 @@ const LeitorVinhos = (() => {
 
   /* ---------- Leitura do DOM da página de Vendas ---------- */
 
-  function textoDoCard(link) {
+  function cartaoDoProduto(link) {
     /* Sobe até o maior ancestral que ainda contém um único produto:
        é o card do pedido, com quantidade e SKU do mesmo pedido. */
     let card = link;
@@ -291,7 +291,7 @@ const LeitorVinhos = (() => {
       card = atual;
       atual = atual.parentElement;
     }
-    return card.innerText || '';
+    return card;
   }
 
   /* Container do PEDIDO (pode ter vários itens/pack): sobe enquanto o
@@ -330,21 +330,49 @@ const LeitorVinhos = (() => {
     const links = [...doc.querySelectorAll('a[href*="produto.mercadolivre.com.br"]')]
       .filter((link) => (link.innerText || '').trim().length > 3);
     const pedidos = [];
+    /* Dedupe SÓ por elemento do DOM (dois links do mesmo card), nunca
+     * por conteúdo: pedidos diferentes do mesmo anúncio têm href e texto
+     * idênticos — deduplicar por conteúdo colapsava 7 pedidos iguais em 1
+     * (tela real 25/12/2026: 8 vendas entregues como 2). */
     const cardsVistos = new Set();
+    const ocorrencias = new Map();
     for (const link of links) {
-      const textoCard = textoDoCard(link);
+      const card = cartaoDoProduto(link);
+      if (cardsVistos.has(card)) continue;
+      cardsVistos.add(card);
+      const textoCard = card.innerText || '';
       const textoPedido = textoDoPedido(link);
-      const chave = `${link.href}|${textoCard.slice(0, 120)}`;
-      if (cardsVistos.has(chave)) continue;
-      cardsVistos.add(chave);
       const qtd = textoCard.match(/(\d+)\s+unidades?\b/i)
         || textoCard.match(/\bqtd\.?:?\s*(\d+)\b/i)
         || textoCard.match(/\bquantidade:?\s*(\d+)\b/i);
       const sku = textoCard.match(/SKU:\s*([A-Za-z0-9_-]+)/i);
       const numero = textoPedido.match(/#(\d{10,})/) || textoCard.match(/#(\d{10,})/);
       const titulo = (link.innerText || '').trim().replace(/\s+/g, ' ');
+      /* Identidade do pedido: número do pedido quando existe. Sem ele,
+       * posição absoluta do card na página — pedidos idênticos em lugares
+       * diferentes são pedidos diferentes, e o mesmo card relido em outra
+       * passada da varredura cai na mesma posição. */
+      let identidade;
+      if (numero) {
+        identidade = `${numero[1]}:${normalizar(titulo)}`;
+      } else {
+        const base = normalizar(`${titulo}|${sku ? sku[1] : ''}|${qtd ? qtd[1] : 1}`);
+        let posicao = null;
+        try {
+          const rect = card.getBoundingClientRect && card.getBoundingClientRect();
+          const rolagem = (doc.defaultView && doc.defaultView.scrollY) || 0;
+          if (rect && Number.isFinite(rect.top)) posicao = Math.round((rect.top + rolagem) / 10) * 10;
+        } catch { posicao = null; }
+        if (posicao !== null) {
+          identidade = `fp:${base}@${posicao}`;
+        } else {
+          const n = (ocorrencias.get(base) || 0) + 1;
+          ocorrencias.set(base, n);
+          identidade = `fp:${base}#${n}`;
+        }
+      }
       pedidos.push({
-        id: numero ? `${numero[1]}:${normalizar(titulo)}` : `fp:${normalizar(`${titulo}|${sku ? sku[1] : ''}|${qtd ? qtd[1] : 1}|${textoCard.slice(0, 80)}`)}`,
+        id: identidade,
         titulo,
         sku: sku ? sku[1] : '',
         quantidade: qtd ? parseInt(qtd[1], 10) : 1,
@@ -522,7 +550,7 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor simples 25/12</span></h2>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor simples 25/12 f</span></h2>
           <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>

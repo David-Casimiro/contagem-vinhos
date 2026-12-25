@@ -596,6 +596,82 @@ check('SKU angmal confirmado em tela = 4 Angélica Malbec', () => {
   assert.strictEqual(r.avisos.length, 0);
 });
 
+/* Padrão real 25/12/2026 (Berne, Próximos dias): 8 vendas, sendo 7 do
+ * MESMO anúncio (href e texto do card idênticos) + 1 kit. Dedupe por
+ * conteúdo entregava 2 pedidos; o certo é 8 pedidos e 32 garrafas. */
+check('DOM real: 7 pedidos idênticos + 1 kit = 8 pedidos, 32 garrafas', () => {
+  const montarPedido = (numero, titulo, href, textoCard, topo) => {
+    const link = { href, innerText: titulo, parentElement: null };
+    const card = {
+      innerText: textoCard, parentElement: null,
+      querySelectorAll: () => [link],
+      getBoundingClientRect: () => ({ top: topo }),
+    };
+    link.parentElement = card;
+    const container = {
+      innerText: `#${numero}\n${textoCard}`, parentElement: null,
+      querySelectorAll: () => [link],
+    };
+    card.parentElement = container;
+    return { link, card, container };
+  };
+  const hrefAngmal = 'https://produto.mercadolivre.com.br/MLB-5318140877-4-garrafas-_JM';
+  const textoAngmal = '4 Garrafas Vinho Argentino Angelica Zapata Malbec\n1 unidade\nSKU: angmal';
+  const itens = [];
+  for (let i = 0; i < 7; i += 1) {
+    itens.push(montarPedido(2000016800000000 + i, '4 Garrafas Vinho Argentino Angelica Zapata Malbec', hrefAngmal, textoAngmal, i * 320));
+  }
+  itens.push(montarPedido(2000016899999999,
+    'Kit 4 Vinhos Tinto Angelica Zapata, Dv Catena, El Enemigo E Alma Negra',
+    'https://produto.mercadolivre.com.br/MLB-7697528022-kit-_JM',
+    'Kit 4 Vinhos Tinto Angelica Zapata, Dv Catena, El Enemigo E Alma Negra\n1 unidade', 7 * 320));
+  const lista = {
+    innerText: 'Próximos dias\n8 vendas', parentElement: null,
+    querySelectorAll: () => itens.map((i) => i.link),
+  };
+  for (const item of itens) item.container.parentElement = lista;
+  const doc = {
+    title: 'Vendas', body: { innerText: 'Próximos dias\n8 vendas' },
+    defaultView: { scrollY: 0 },
+    querySelectorAll: () => itens.map((i) => i.link),
+  };
+  const { pedidos } = leitor.lerPedidosDaPagina(doc);
+  assert.strictEqual(pedidos.length, 8);
+  assert.strictEqual(new Set(pedidos.map((p) => p.id)).size, 8);
+  const r = leitor.contarPedidos(pedidos);
+  assert.strictEqual(r.lidos, 8);
+  assert.strictEqual(r.totalGarrafas, 32);
+  assert.deepStrictEqual(r.porVinho, {
+    'Angélica Malbec': 29, 'Alma Negra': 1, 'DV Cabernet Malbec': 1, 'El Enemigo Malbec': 1,
+  });
+});
+
+/* Sem número do pedido no DOM: posição distingue idênticos e reler o
+ * mesmo card não duplica. */
+check('DOM sem número: posição separa pedidos idênticos', () => {
+  const montar = (topo) => {
+    const link = { href: 'https://produto.mercadolivre.com.br/MLB-x-_JM', innerText: 'Alma Negra', parentElement: null };
+    const card = {
+      innerText: 'Alma Negra\n1 unidade', parentElement: null,
+      querySelectorAll: () => [link],
+      getBoundingClientRect: () => ({ top: topo }),
+    };
+    link.parentElement = card;
+    return { link, card };
+  };
+  const a = montar(0); const b = montar(320); const c = montar(640);
+  const lista = { innerText: 'tudo', parentElement: null, querySelectorAll: () => [a.link, b.link, c.link] };
+  a.card.parentElement = lista; b.card.parentElement = lista; c.card.parentElement = lista;
+  const doc = {
+    title: 'Vendas', body: { innerText: '3 vendas' }, defaultView: { scrollY: 0 },
+    querySelectorAll: () => [a.link, b.link, c.link],
+  };
+  const primeira = leitor.lerPedidosDaPagina(doc).pedidos;
+  const segunda = leitor.lerPedidosDaPagina(doc).pedidos;
+  assert.strictEqual(primeira.length, 3);
+  assert.deepStrictEqual(primeira.map((p) => p.id), segunda.map((p) => p.id));
+});
+
 Promise.all(pendentes).then(() => {
   console.log(`\n${passed} ok${process.exitCode ? ', com falha(s)' : ''}`);
 });
