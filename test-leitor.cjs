@@ -62,20 +62,21 @@ check('Lacavi amanhã = 10 garrafas com a quebra certa', () => {
   });
 });
 
-/* (c) Regra corrigida de 25/12: só etapa "a enviar" conta;
- * devolução fica fora e quantidade multiplica. */
-check('só a enviar conta; devolução fora; quantidade multiplica', () => {
+/* (c) Regra simples de 25/12: TODOS os pedidos da página contam,
+ * qualquer etapa/status; quantidade multiplica. */
+check('todos os pedidos da página contam; quantidade multiplica', () => {
   const r = leitor.contarPedidos([
-    pedido('Vinho Argentino Angélica Zapata Malbec 04 Und', 'angelica4', 3,
-      'Devolução a caminho. Chegará entre 17 e 18 de dezembro. Retornará para você porque a entrega foi recusada.'),
-    pedido('Vinho Dv Catena Cabernet Malbec Argentino 750ml Cx 6 Und', 'dvcai', 2),
-    pedido('Kit Vinho Argentino Angelica, Dv Catena, El Enemigo E Alma', 'kitt4', 1,
-      'Em devolução. Estamos devolvendo o produto ao centro de distribuição.'),
+    pedido('Vinho Argentino Angélica Zapata Malbec 04 Und', 'angelica4', 3, 'Em devolução'),
+    pedido('Vinho Dv Catena Cabernet Malbec Argentino 750ml Cx 6 Und', 'dvcai', 2, 'Entregue'),
+    pedido('Kit Vinho Argentino Angelica, Dv Catena, El Enemigo E Alma', 'kitt4', 1, 'Pedido cancelado'),
+    pedido('Alma Negra', '', 1, 'A enviar'),
   ]);
-  assert.strictEqual(r.totalGarrafas, 12);
-  assert.deepStrictEqual(r.porVinho, { 'DV Cabernet Malbec': 12 });
-  assert.strictEqual(r.foraDeEtapa.length, 2);
-  assert.strictEqual(r.contados, 1);
+  assert.strictEqual(r.lidos, 4);
+  assert.strictEqual(r.contados, 4);
+  assert.strictEqual(r.totalGarrafas, 12 + 12 + 4 + 1);
+  assert.deepStrictEqual(r.porVinho, {
+    'Angélica Malbec': 13, 'DV Cabernet Malbec': 13, 'Alma Negra': 2, 'El Enemigo Malbec': 1,
+  });
 });
 
 /* Kits de referência e avulsos. */
@@ -126,7 +127,7 @@ check('leitor.html embute o leitor.js enxuto e válido', () => {
 });
 
 /* Leitura do DOM: card certo por pedido, sem misturar status do vizinho. */
-check('DOM fake: quantidade/SKU/status vêm do card do próprio pedido', () => {
+check('DOM fake: quantidade/SKU vêm do card do próprio pedido', () => {
   const montar = (titulo, textoCard) => {
     const link = { href: 'https://produto.mercadolivre.com.br/MLB-ficticio', innerText: titulo, parentElement: null };
     const card = { innerText: textoCard, parentElement: null, querySelectorAll: () => [link] };
@@ -144,15 +145,13 @@ check('DOM fake: quantidade/SKU/status vêm do card do próprio pedido', () => {
     body: { innerText: 'Próximos dias\n2 vendas' },
     querySelectorAll: () => [a.link, b.link],
   };
-  const { pedidos, esperado } = leitor.lerPedidosDaPagina(doc);
-  assert.strictEqual(esperado, 2);
+  const { pedidos } = leitor.lerPedidosDaPagina(doc);
   assert.strictEqual(pedidos.length, 2);
   assert.strictEqual(pedidos[0].quantidade, 1);
   assert.strictEqual(pedidos[0].sku, 'dvcai');
   assert.strictEqual(pedidos[1].quantidade, 2);
   const r = leitor.contarPedidos(pedidos);
-  assert.strictEqual(r.totalGarrafas, 6);
-  assert.strictEqual(r.foraDeEtapa.length, 1);
+  assert.strictEqual(r.totalGarrafas, 6 + 8); /* devolução também conta: página aberta é o filtro */
 });
 
 /* Execução repetida: clicar no favorito duas vezes na mesma página não pode
@@ -209,7 +208,7 @@ checkAsync('bookmarklet roda duas vezes seguidas na mesma página', async () => 
     setTimeout,
   });
   const esperarResultado = async (painel) => {
-    for (let i = 0; i < 100 && !painel.innerHTML.includes('Total da página'); i += 1) {
+    for (let i = 0; i < 400 && !painel.innerHTML.includes('garrafa(s) no total'); i += 1) {
       await new Promise((r) => setTimeout(r, 50));
     }
   };
@@ -221,8 +220,8 @@ checkAsync('bookmarklet roda duas vezes seguidas na mesma página', async () => 
   await esperarResultado(paineis[1]);
   assert.strictEqual(paineis.length, 2);
   assert.ok(paineis[0].removido, 'painel anterior é removido ao reler');
-  assert.ok(paineis[0].innerHTML.includes('Total da página: 6 garrafa(s)'));
-  assert.ok(paineis[1].innerHTML.includes('Total da página: 6 garrafa(s)'));
+  assert.ok(paineis[0].innerHTML.includes('Por rótulo') && paineis[0].innerHTML.includes('DV Cabernet Malbec'));
+  assert.ok(paineis[1].innerHTML.includes('leitor simples 25/12'));
   assert.ok(paineis[1].innerHTML.includes('Somar esta página ao total'));
   assert.ok(paineis[1].innerHTML.includes('Enviar para o site'));
 });
@@ -252,16 +251,16 @@ check('acumulador soma páginas, deduplica e zera', () => {
 
   let acum = leitor.carregarAcumulado(storage, 'Adega Berne');
   let soma = leitor.somarAoAcumulado(acum, pagina1);
-  assert.strictEqual(soma.novos, 5);
-  assert.strictEqual(soma.acumulado.totalGarrafas, 19);
+  assert.strictEqual(soma.novos, 6);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 23);
   assert.strictEqual(soma.acumulado.paginas, 1);
   leitor.salvarAcumulado(storage, soma.acumulado);
 
   acum = leitor.carregarAcumulado(storage, 'Adega Berne');
   soma = leitor.somarAoAcumulado(acum, pagina2);
   assert.strictEqual(soma.novos, 2);
-  assert.strictEqual(soma.acumulado.totalGarrafas, 29);
-  assert.strictEqual(soma.acumulado.pedidos, 7);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 33);
+  assert.strictEqual(soma.acumulado.pedidos, 8);
   assert.strictEqual(soma.acumulado.paginas, 2);
   leitor.salvarAcumulado(storage, soma.acumulado);
 
@@ -269,8 +268,8 @@ check('acumulador soma páginas, deduplica e zera', () => {
   acum = leitor.carregarAcumulado(storage, 'Adega Berne');
   soma = leitor.somarAoAcumulado(acum, pagina1);
   assert.strictEqual(soma.novos, 0);
-  assert.strictEqual(soma.jaEstavam, 5);
-  assert.strictEqual(soma.acumulado.totalGarrafas, 29);
+  assert.strictEqual(soma.jaEstavam, 6);
+  assert.strictEqual(soma.acumulado.totalGarrafas, 33);
 
   /* Lacavi não mistura com Berne. */
   const lacavi = leitor.carregarAcumulado(storage, 'Lacavi');
@@ -278,7 +277,7 @@ check('acumulador soma páginas, deduplica e zera', () => {
   const somaLacavi = leitor.somarAoAcumulado(lacavi, pagina2);
   assert.strictEqual(somaLacavi.acumulado.totalGarrafas, 10);
   leitor.salvarAcumulado(storage, somaLacavi.acumulado);
-  assert.strictEqual(leitor.carregarAcumulado(storage, 'Adega Berne').totalGarrafas, 29);
+  assert.strictEqual(leitor.carregarAcumulado(storage, 'Adega Berne').totalGarrafas, 33);
 
   /* Zerar limpa só a adega. */
   leitor.zerarAcumulado(storage, 'Adega Berne');
@@ -381,70 +380,21 @@ check('SKU primário com fallback avisado', () => {
   assert.ok(r.avisos[0].includes('sku-novo-123'));
 });
 
-/* Regra corrigida de 25/12/2026: só pedidos na etapa "a enviar"
- * contam. Enviado/entregue/cancelado/devolução/reembolso/troca fora;
- * instrução não exclui; status sem etapa conta (filtro "a enviar"). */
-check('só etapa a enviar conta; outras etapas fora', () => {
-  const aEnviar = [
-    'Etiqueta pronta para impressão. Você tem até amanhã às 15 h para despachar.',
-    'A enviar',
-    'Preparando o envio',
-    'Aguardando coleta',
-    'Etiquetas para imprimir',
-    'Em processamento',
-    'Por envio padrão',
-    'Etiqueta pronta. Se quiser devolver, imprima a etiqueta de devolução gratuita.',
-    '',
-  ];
-  for (const status of aEnviar) {
-    assert.strictEqual(leitor.contaNaEtapa(status), true, status);
-    const r = leitor.contarPedidos([pedido('Alma Negra', '', 1, status)]);
-    assert.strictEqual(r.totalGarrafas, 1, status);
-    assert.strictEqual(r.foraDeEtapa.length, 0, status);
-  }
-  assert.strictEqual(leitor.etapaDoPedido('Etiqueta pronta para impressão'), 'a-enviar');
-  const outras = [
-    'Enviado. A caminho do comprador.',
-    'Despachado',
-    'Entregue',
-    'Pedido cancelado',
-    'Cancelamento solicitado pelo comprador',
-    'Em devolução. Estamos devolvendo o produto.',
-    'Devolução a caminho. Retornará para você.',
-    'Reembolso em processamento',
-    'Estorno aprovado',
-    'Troca aprovada',
-  ];
-  for (const status of outras) {
-    assert.strictEqual(leitor.etapaDoPedido(status), 'outra', status);
-    const r = leitor.contarPedidos([pedido('Alma Negra', '', 1, status)]);
-    assert.strictEqual(r.totalGarrafas, 0, status);
-    assert.strictEqual(r.foraDeEtapa.length, 1, status);
-  }
-  const status = leitor.extrairStatus('Alma Negra\n1 unidade\nSKU: x\nEtiqueta pronta para impressão\nBotão cancelar compra');
-  assert.strictEqual(leitor.contaNaEtapa(status), true);
-  /* Resumo/diagnóstico: fora por etapa, sem ambiguidade. */
-  const r = leitor.contarPedidos([
-    pedido('Alma Negra', '', 1, 'Etiqueta pronta para impressão'),
-    pedido('Cordeiro', '', 1, 'Em devolução'),
-    pedido('Cordeiro', '', 1, 'Entregue'),
-  ]);
+/* Regra simples de 25/12/2026: página com pedidos mistos conta
+ * todos, independente de etapa/status. */
+check('pedidos mistos: todos contam, sem filtro de etapa', () => {
+  const status = ['A enviar', 'Enviado', 'Entregue', 'Pedido cancelado',
+    'Em devolução', 'Reembolso em processamento', 'Troca aprovada', ''];
+  const r = leitor.contarPedidos(status.map((st) => pedido('Alma Negra', '', 1, st)));
+  assert.strictEqual(r.lidos, status.length);
+  assert.strictEqual(r.contados, status.length);
+  assert.strictEqual(r.totalGarrafas, status.length);
   const texto = leitor.resumoTexto('Lacavi', r);
-  assert.ok(texto.includes('Fora da conta (não estão a enviar): 2'));
-  assert.ok(texto.includes('Alma Negra: 1'));
-  assert.ok(!texto.includes('Cordeiro:'));
-  /* Exemplo do print de David: Próximos dias, grupo Agências ML
-   * Segunda-feira com 8 = 5 etiquetas + 2 processamento + 1 padrão. */
-  const pagina = 'Envios de hoje Próximos dias 22\nAgências Mercado Livre | Segunda-feira 8\nEtiquetas para imprimir 5\nEm processamento 2\nPor envio padrão 1';
-  assert.strictEqual(leitor.detectarEsperado(pagina), 8);
-  assert.strictEqual(leitor.detectarEsperado('Próximos dias\n8 vendas'), 8);
-  assert.strictEqual(leitor.detectarEsperado('Vendas'), null);
-  /* Reembolso em processamento continua fora, não é subetapa de envio. */
-  assert.strictEqual(leitor.etapaDoPedido('Reembolso em processamento'), 'outra');
+  assert.ok(texto.includes(`Alma Negra: ${status.length}`));
 });
 
 /* Risco 5: pack com vários itens mantém status do pedido; qtd formatos. */
-check('DOM pack: status do pedido vale para os itens (devolução fora)', () => {
+check('DOM pack: todos os itens do pedido contam', () => {
   const linkA = { href: 'https://produto.mercadolivre.com.br/MLB-a', innerText: 'Alma Negra', parentElement: null };
   const linkB = { href: 'https://produto.mercadolivre.com.br/MLB-b', innerText: 'Cordeiro', parentElement: null };
   const cardA = { innerText: 'Alma Negra\nQtd: 2', parentElement: null, querySelectorAll: () => [linkA] };
@@ -461,13 +411,7 @@ check('DOM pack: status do pedido vale para os itens (devolução fora)', () => 
   assert.strictEqual(pedidos[0].quantidade, 2);
   assert.strictEqual(adegaDetectada, 'Lacavi');
   const r = leitor.contarPedidos(pedidos);
-  assert.strictEqual(r.totalGarrafas, 0);
-  assert.strictEqual(r.foraDeEtapa.length, 2);
-  /* Mesmo pack, mas a enviar: todos os itens entram. */
-  const aEnviar = pedidos.map((p) => ({ ...p, status: 'Etiqueta pronta para impressão' }));
-  const ra = leitor.contarPedidos(aEnviar);
-  assert.strictEqual(ra.totalGarrafas, 3);
-  assert.strictEqual(ra.foraDeEtapa.length, 0);
+  assert.strictEqual(r.totalGarrafas, 3);
 });
 
 /* Risco 6: data no acumulador/resumo/Totais e aviso de mistura. */
@@ -523,7 +467,7 @@ check('relatório Bruna idêntico ao formato dos prints', () => {
 
 /* Página fake: só os pedidos dentro da "tela" estão no DOM; rolar troca
  * quem está visível (virtualização) ou carrega mais (lazy-load). */
-function paginaFake({ total, alturaItem = 200, tela = 800, esperado = total, lazy = false }) {
+function paginaFake({ total, alturaItem = 200, tela = 800, lazy = false }) {
   let posicao = 0;
   let carregados = lazy ? Math.ceil(tela / alturaItem) : total;
   const progressos = [];
@@ -541,7 +485,7 @@ function paginaFake({ total, alturaItem = 200, tela = 800, esperado = total, laz
           });
         }
       }
-      return { pedidos, esperado, adegaDetectada: 'Lacavi' };
+      return { pedidos, adegaDetectada: 'Lacavi' };
     },
     posicao: () => posicao,
     altura: () => carregados * alturaItem,
@@ -553,7 +497,7 @@ function paginaFake({ total, alturaItem = 200, tela = 800, esperado = total, laz
       }
     },
     esperar: () => Promise.resolve(),
-    progresso: (vistos, esp) => progressos.push([vistos, esp]),
+    progresso: (vistos) => progressos.push([vistos]),
     aguardarPausa: async () => { pausas += 1; },
     cancelado: () => cancelado,
   };
@@ -568,7 +512,7 @@ checkAsync('varredura: lista virtualizada de 50 conta todos, sem duplicar', asyn
   assert.strictEqual(leitura.cancelado, false);
   assert.strictEqual(leitor.contarPedidos(leitura.pedidos).totalGarrafas, 50);
   assert.ok(fake.progressos.length > 3, 'progresso avisa durante a leitura');
-  assert.deepStrictEqual(fake.progressos[fake.progressos.length - 1], [50, 50]);
+  assert.deepStrictEqual(fake.progressos[fake.progressos.length - 1], [50]);
   assert.ok(fake.pausas() > 0, 'pausa é consultada a cada passo');
 });
 
@@ -576,11 +520,10 @@ checkAsync('varredura: lazy-load que cresce ao rolar é lido até o fim', async 
   const fake = paginaFake({ total: 24, lazy: true });
   const leitura = await leitor.varrerPagina(fake.env);
   assert.strictEqual(leitura.pedidos.length, 24);
-  assert.strictEqual(leitura.esperado, 24);
 });
 
-checkAsync('varredura: para quando não carrega mais, mesmo abaixo do esperado', async () => {
-  const fake = paginaFake({ total: 20, esperado: 50 });
+checkAsync('varredura: para quando não carrega mais', async () => {
+  const fake = paginaFake({ total: 20 });
   const leitura = await leitor.varrerPagina(fake.env);
   assert.strictEqual(leitura.pedidos.length, 20);
   assert.strictEqual(leitura.cancelado, false);
@@ -589,8 +532,8 @@ checkAsync('varredura: para quando não carrega mais, mesmo abaixo do esperado',
 checkAsync('varredura: cancelar no meio devolve parcial marcado', async () => {
   const fake = paginaFake({ total: 50 });
   const progressoOriginal = fake.env.progresso;
-  fake.env.progresso = (vistos, esp) => {
-    progressoOriginal(vistos, esp);
+  fake.env.progresso = (vistos) => {
+    progressoOriginal(vistos);
     if (vistos >= 12) fake.cancelar();
   };
   const leitura = await leitor.varrerPagina(fake.env);
@@ -624,7 +567,7 @@ checkAsync('varredura: renderização lenta (card só aparece após espera) cont
           }
         }
       }
-      return { pedidos, esperado: total, adegaDetectada: 'Adega Berne' };
+      return { pedidos, adegaDetectada: 'Adega Berne' };
     },
     posicao: () => posicao, altura: () => total * alturaItem, tela: () => tela,
     rolar: (y) => { posicao = Math.max(0, Math.min(y, total * alturaItem - tela)); },
@@ -636,7 +579,7 @@ checkAsync('varredura: renderização lenta (card só aparece após espera) cont
 });
 
 checkAsync('varredura: altura oscilando no fim não trava a leitura', async () => {
-  const fake = paginaFake({ total: 3, esperado: 8 });
+  const fake = paginaFake({ total: 3 });
   let oscila = 0;
   const alturaOriginal = fake.env.altura;
   fake.env.altura = () => alturaOriginal() + (oscila += 37) % 200;

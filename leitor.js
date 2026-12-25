@@ -61,37 +61,9 @@ const LeitorVinhos = (() => {
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 
-  /* Regra corrigida por David em 25/12/2026: contar SOMENTE os vinhos
-   * dos pedidos na etapa "a enviar" (pendentes de envio). Enviado,
-   * entregue, cancelado, devolução, reembolso, troca etc. ficam fora.
-   * Se o filtro da página já estiver em "a enviar", todos os pedidos
-   * da página contam; pedido de outra etapa na lista é excluído pelo
-   * status real. Frase instrucional/botão ("se quiser devolver",
-   * "devolução gratuita", "cancelar compra") nunca exclui pedido bom.
-   * Status sem etapa reconhecida conta (filtro presumido "a enviar"). */
-  const RE_A_ENVIAR = /\ba enviar\b|etiqueta pronta|etiquetas? para imprimir|para despachar|despachar ate|aguardando (envio|despacho|coleta)|pendente de envio|preparando (o envio|seu pedido|a encomenda)|imprima a etiqueta|coleta agendada|\bem processamento\b|envio padrao/;
-  const RE_OUTRA_ETAPA = /\benviado\b|despachado|postado|a caminho|em transito|saiu para entrega|\bentregue\b|entrega (concluida|realizada)|pedido cancelado|venda cancelada|compra cancelada|cancelamos a venda|cancelamento|em devolucao|devolucao (a caminho|solicitada|aprovada|em andamento|concluida)|estamos devolvendo|retornara para voce|produto devolvido|reembolso|estorno|troca (solicitada|aprovada|a caminho|em andamento|concluida)/;
-  /* Retorna 'a-enviar' | 'outra' | 'desconhecida'. */
-  const etapaDoPedido = (texto) => {
-    const t = normalizar(texto)
-      .replace(/se (voce )?quiser (devolver|cancelar)[^.]*/g, '')
-      .replace(/como (devolver|cancelar)[^.]*/g, '')
-      .replace(/devolucao gratuita/g, '')
-      .replace(/prazo (para|de) devolucao[^.]*/g, '')
-      .replace(/cancelar (a )?(compra|venda|pedido)/g, '');
-    if (RE_OUTRA_ETAPA.test(t)) return 'outra';
-    if (RE_A_ENVIAR.test(t)) return 'a-enviar';
-    return 'desconhecida';
-  };
-  const contaNaEtapa = (texto) => etapaDoPedido(texto) !== 'outra';
-
-  /* Extrai só as linhas de status do card (para não ler botão/instrução
-   * nem título como se fosse status). */
-  function extrairStatus(textoCard) {
-    const linhas = String(textoCard || '').split('\n').map((l) => l.trim()).filter(Boolean);
-    const deStatus = linhas.filter((l) => /devolu|cancel|reembolso|estorno|troca|etiqueta|despach|entreg|a caminho|preparando|retornar|aguardando|imprimir|a enviar|enviado|postado|coleta|transito|processamento|envio padrao/i.test(normalizar(l)));
-    return deStatus.join('. ');
-  }
+  /* Regra simples (David, 25/12/2026): contar TODOS os pedidos da
+   * página atual aberta. A página/grupo que ele abriu já é o filtro;
+   * sem filtrar por etapa, status, devolução ou cancelado. */
 
   /* Classifica um anúncio. Retorna { tipo: 'ok'|'ignorado'|'desconhecido',
    * rotulo, garrafas: { vinho: quantidade por unidade do pedido } }.
@@ -167,16 +139,15 @@ const LeitorVinhos = (() => {
     return { tipo: pareceVinho ? 'desconhecido' : 'ignorado', rotulo: titulo, garrafas: {}, aviso: avisoSku };
   }
 
-  /* pedidos: [{ titulo, sku, quantidade, status }] -> contagem completa. */
+  /* pedidos: [{ titulo, sku, quantidade }] -> todos contam, sem filtro. */
   function contarPedidos(pedidos) {
     const resultado = {
       lidos: pedidos.length, contados: 0, totalGarrafas: 0,
-      porVinho: {}, foraDeEtapa: [], ignorados: [], naoReconhecidos: [], idsContados: [], avisos: [],
+      porVinho: {}, ignorados: [], naoReconhecidos: [], idsContados: [], avisos: [],
     };
     for (const pedido of pedidos) {
       const qtd = Math.max(1, parseInt(pedido.quantidade, 10) || 1);
       const item = { titulo: pedido.titulo, quantidade: qtd, id: pedido.id || '' };
-      if (!contaNaEtapa(pedido.status)) { resultado.foraDeEtapa.push({ ...item, motivo: String(pedido.status || '').slice(0, 80) }); continue; }
       const classe = classificar(pedido.titulo, pedido.sku);
       if (classe.aviso) resultado.avisos.push(`${item.titulo} — ${classe.aviso}`);
       if (classe.tipo === 'ignorado') { resultado.ignorados.push(item); continue; }
@@ -212,7 +183,6 @@ const LeitorVinhos = (() => {
     const linhas = [`Contagem de vinhos — ${adega}`, `Data: ${dataBR(agora)}`, `Página atual (${resultado.contados} pedido(s) contado(s))`, ''];
     for (const [vinho, qtd] of ordenarVinhos(resultado.porVinho)) linhas.push(`${vinho}: ${qtd}`);
     linhas.push('', `Total: ${resultado.totalGarrafas} garrafa(s) em ${resultado.contados} pedido(s)`);
-    if (resultado.foraDeEtapa.length) linhas.push(`Fora da conta (não estão a enviar): ${resultado.foraDeEtapa.length}`);
     if (resultado.naoReconhecidos.length) {
       linhas.push('', 'Não reconhecidos (conferir na mão):');
       for (const item of resultado.naoReconhecidos) linhas.push(`- ${item.quantidade}x ${item.titulo}`);
@@ -249,13 +219,12 @@ const LeitorVinhos = (() => {
     return vazio;
   }
 
-  /* Soma só pedidos contáveis ainda não somados (dedupe por id do pedido).
-   * Fora da etapa "a enviar"/não reconhecido/ignorado nunca entra.
+  /* Soma só pedidos ainda não somados (dedupe por id do pedido).
+   * Não reconhecido/ignorado nunca entra.
    * Não altera o original. */
   function somarAoAcumulado(acumulado, pedidos, agora) {
     const jaSomados = new Set(acumulado.ids || []);
-    const contaveis = pedidos.filter((p) => contaNaEtapa(p.status)
-      && classificar(p.titulo, p.sku).tipo === 'ok');
+    const contaveis = pedidos.filter((p) => classificar(p.titulo, p.sku).tipo === 'ok');
     const novosPedidos = contaveis.filter((p) => !p.id || !jaSomados.has(p.id));
     const jaEstavam = contaveis.length - novosPedidos.length;
     const resultadoNovos = contarPedidos(novosPedidos);
@@ -312,7 +281,7 @@ const LeitorVinhos = (() => {
 
   function textoDoCard(link) {
     /* Sobe até o maior ancestral que ainda contém um único produto:
-       é o card do pedido, com quantidade, SKU e status do mesmo pedido. */
+       é o card do pedido, com quantidade e SKU do mesmo pedido. */
     let card = link;
     let atual = link.parentElement;
     for (let nivel = 0; atual && nivel < 14; nivel += 1) {
@@ -327,7 +296,7 @@ const LeitorVinhos = (() => {
 
   /* Container do PEDIDO (pode ter vários itens/pack): sobe enquanto o
    * ancestral tiver no máximo um número de pedido distinto. É daqui que
-   * vem o status — pack mantém o status do pedido em todos os itens. */
+   * vem o número do pedido para dedupe. */
   function textoDoPedido(link) {
     let container = link;
     let atual = link.parentElement;
@@ -337,7 +306,7 @@ const LeitorVinhos = (() => {
       const numeros = new Set(texto.match(/#\d{10,}/g) || []);
       if (numeros.size > 1) break;
       /* Acima do card de um produto, só sobe se houver número do pedido:
-       * sem isso seria a lista inteira e o status do vizinho vazaria. */
+       * sem isso seria a lista inteira e o pedido do vizinho vazaria. */
       const produtos = atual.querySelectorAll ? atual.querySelectorAll('a[href*="produto.mercadolivre.com.br"]') : [];
       if (produtos.length > 1 && numeros.size === 0) break;
       container = atual;
@@ -355,19 +324,6 @@ const LeitorVinhos = (() => {
     if (berne && !lacavi) return 'Adega Berne';
     if (lacavi && !berne) return 'Lacavi';
     return null;
-  }
-
-  /* Total esperado do grupo/filtro aberto. No grupo "a enviar" o ML
-   * mostra as subetapas (Etiquetas para imprimir 5, Em processamento 2,
-   * Por envio padrão 1): a soma fecha o grupo (8). Sem subetapas, usa
-   * "N vendas" do filtro. */
-  function detectarEsperado(textoPagina) {
-    const t = normalizar(textoPagina);
-    let soma = 0;
-    for (const m of t.matchAll(/(?:etiquetas? para imprimir|em processamento|por envio padrao)\s*(\d+)/g)) soma += +m[1];
-    if (soma > 0) return soma;
-    const vendas = t.match(/(\d+)\s+vendas\b/);
-    return vendas ? +vendas[1] : null;
   }
 
   function lerPedidosDaPagina(doc) {
@@ -392,13 +348,11 @@ const LeitorVinhos = (() => {
         titulo,
         sku: sku ? sku[1] : '',
         quantidade: qtd ? parseInt(qtd[1], 10) : 1,
-        status: extrairStatus(textoPedido),
       });
     }
     const textoPagina = doc.body.innerText || '';
-    const esperado = detectarEsperado(textoPagina);
     const adegaDetectada = detectarAdega(`${doc.title || ''}\n${textoPagina.slice(0, 4000)}`);
-    return { pedidos, esperado, adegaDetectada };
+    return { pedidos, adegaDetectada };
   }
 
   /* ---------- Varredura da página inteira ----------
@@ -408,7 +362,6 @@ const LeitorVinhos = (() => {
    * env abstrai página/rolagem/espera para testar sem navegador. */
   async function varrerPagina(env) {
     const mapa = new Map();
-    let esperado = null;
     let adegaDetectada = null;
     let cancelado = false;
     let passos = 0;
@@ -419,14 +372,13 @@ const LeitorVinhos = (() => {
     };
     const coletar = () => {
       const leitura = env.ler();
-      if (leitura.esperado) esperado = leitura.esperado;
       if (leitura.adegaDetectada) adegaDetectada = leitura.adegaDetectada;
       let novos = 0;
       for (const pedido of leitura.pedidos) {
         if (!mapa.has(pedido.id)) novos += 1;
         mapa.set(pedido.id, pedido);
       }
-      if (env.progresso) env.progresso(pedidosVistos(), esperado);
+      if (env.progresso) env.progresso(pedidosVistos());
       return novos;
     };
     /* Espera adaptativa: a lista real demora a renderizar o card novo.
@@ -442,11 +394,9 @@ const LeitorVinhos = (() => {
       }
       return novos;
     };
-    const atingiuEsperado = () => esperado !== null && pedidosVistos() >= esperado;
     let passadas = 0;
-    /* Até 2 passadas: se a primeira achou menos que o filtro mostra,
-     * volta ao topo e varre de novo mais devagar (card que não
-     * renderizou na descida costuma aparecer na segunda). */
+    /* 2 passadas: volta ao topo e varre de novo mais devagar (card que
+     * não renderizou na descida costuma aparecer na segunda). */
     while (passadas < 2 && !cancelado) {
       passadas += 1;
       env.rolar(0);
@@ -459,7 +409,6 @@ const LeitorVinhos = (() => {
         if (env.cancelado && env.cancelado()) { cancelado = true; break; }
         if ((env.agora ? env.agora() : Date.now()) - inicio > 120000) break;
         const novos = coletar();
-        if (atingiuEsperado() && passo > 0) break;
         const posicao = env.posicao();
         const altura = env.altura();
         const tela = env.tela();
@@ -484,13 +433,12 @@ const LeitorVinhos = (() => {
         env.rolar(Math.min(posicao + passoPx, altura));
         await esperarRenderizar(1000);
       }
-      if (cancelado || atingiuEsperado()) break;
-      if (esperado === null) break;
+      if (cancelado) break;
     }
     if (!cancelado) coletar();
     return {
-      pedidos: [...mapa.values()], esperado, adegaDetectada, cancelado,
-      diagnostico: { passadas, passos, encontrados: pedidosVistos(), esperado },
+      pedidos: [...mapa.values()], adegaDetectada, cancelado,
+      diagnostico: { passadas, passos, encontrados: pedidosVistos() },
     };
   }
 
@@ -545,13 +493,9 @@ const LeitorVinhos = (() => {
         acumulado = carregarAcumulado(localStorage, adega);
         pedidos = leitura.pedidos;
         resultado = contarPedidos(pedidos);
-        const diag = leitura.diagnostico;
-        const linhaDiag = `<p style="margin:4px 0 10px;color:#a9a49a">Diagnóstico: <b>${resultado.lidos} pedido(s) encontrado(s)</b>${leitura.esperado ? ` de <b>${leitura.esperado} vendas</b> no filtro` : ''}${diag ? ` · ${diag.passadas} passada(s)` : ''} · ${resultado.naoReconhecidos.length} não reconhecido(s) · ${resultado.foraDeEtapa.length} fora (não estão a enviar)</p>`;
         const aviso = leitura.cancelado
-          ? `<p style="${avisoEstilo}">⚠️ Leitura <b>cancelada</b> — contagem parcial da página. Clique em <b>Reler</b> para ler inteira.</p>`
-          : (leitura.esperado && resultado.lidos < leitura.esperado
-            ? `<p style="${avisoEstilo}">Li a página inteira: <b>${resultado.lidos} pedido(s)</b> de <b>${leitura.esperado} vendas</b> no filtro. O resto pode estar em outra página — some esta e repita na próxima.</p>`
-            : '');
+          ? `<p style="${avisoEstilo}">⚠️ Leitura <b>cancelada</b> — contagem parcial. Clique em <b>Reler</b> para ler a página inteira.</p>`
+          : '';
         const avisoAdega = adegaDetectada
           ? `<p style="background:#22301e;border:1px solid #7ba05b;border-radius:10px;padding:10px 12px">Conta detectada: <b>${escapar(adegaDetectada)}</b> ✓</p>`
           : `<p style="${avisoEstilo}"><b>Confira a adega</b> antes de somar (Chrome = Berne, Brave = Lacavi).</p>`;
@@ -562,12 +506,10 @@ const LeitorVinhos = (() => {
         const avisosHtml = resultado.avisos.length
           ? `<h3>Avisos — conferir (${resultado.avisos.length})</h3><ul>${resultado.avisos.map((a) => `<li>${escapar(a)}</li>`).join('')}</ul>`
           : '';
-        corpo = `${avisoAdega}${avisoData}${aviso}${linhaDiag}
-          <h3 style="margin:16px 0 4px">1 · Página atual</h3>
-          <p style="margin:4px 0 10px;color:#a9a49a">${resultado.lidos} pedido(s) lido(s) · ${resultado.contados} contado(s)</p>
+        corpo = `${avisoAdega}${avisoData}${aviso}
+          <p style="font-size:17px;margin:16px 0 4px"><b>${resultado.lidos} pedido(s)</b> na página · <b>${resultado.totalGarrafas} garrafa(s)</b> no total</p>
+          <h3 style="margin:12px 0 4px">Por rótulo</h3>
           ${tabela(resultado.porVinho)}
-          <p style="font-size:20px;font-weight:800;margin:14px 0 4px">Total da página: ${resultado.totalGarrafas} garrafa(s)</p>
-          ${listaItens('Fora da conta — não estão a enviar', resultado.foraDeEtapa)}
           ${listaItens('Não reconhecidos — conferir na mão', resultado.naoReconhecidos)}
           ${listaItens('Ignorados (não é vinho)', resultado.ignorados)}
           ${avisosHtml}
@@ -580,7 +522,7 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor 25/12 e</span></h2>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor simples 25/12</span></h2>
           <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>
@@ -595,7 +537,6 @@ const LeitorVinhos = (() => {
           <button id="leitor-copiar" style="${terciario}">Copiar resumo</button>
           <button id="leitor-reler" style="${terciario}">Reler</button>
           <button id="leitor-zerar" style="${terciario}">Zerar total</button>
-          <button id="leitor-diagnostico" style="${terciario}">Copiar diagnóstico</button>
         </div>
         <p id="leitor-aviso" style="min-height:20px;color:#e8b07d;margin:10px 0 0">${mensagem ? escapar(mensagem) : ''}</p>
       </div>`;
@@ -641,24 +582,6 @@ const LeitorVinhos = (() => {
         avisoEl().textContent = dados.acumulado
           ? 'Enviado aos Totais.'
           : 'Enviado aos Totais.';
-      };
-      painel.querySelector('#leitor-diagnostico').onclick = async () => {
-        if (!resultado) { avisoEl().textContent = 'Nada para diagnosticar.'; return; }
-        const leitura = ultimaLeitura || {};
-        const linhas = [
-          `Diagnóstico do leitor — ${adega} — ${dataBR()}`,
-          `Encontrados: ${resultado.lidos}${leitura.esperado ? ` de ${leitura.esperado} vendas no filtro` : ''}`,
-          `Contados: ${resultado.contados} · Garrafas: ${resultado.totalGarrafas}`,
-          `Fora (não estão a enviar): ${resultado.foraDeEtapa.length} · Ignorados: ${resultado.ignorados.length}`,
-          ...ordenarVinhos(resultado.porVinho).map(([v, q]) => `${v}: ${q}`),
-        ];
-        if (resultado.naoReconhecidos.length) {
-          linhas.push('Não reconhecidos:');
-          for (const i of resultado.naoReconhecidos) linhas.push(`- ${i.quantidade}x ${i.titulo}${i.motivo ? ` (${i.motivo})` : ''}`);
-        }
-        if (resultado.avisos.length) linhas.push('Avisos:', ...resultado.avisos.map((a) => `- ${a}`));
-        try { await navigator.clipboard.writeText(linhas.join('\n')); avisoEl().textContent = 'Diagnóstico copiado.'; }
-        catch { avisoEl().textContent = 'Não consegui copiar o diagnóstico.'; }
       };
       painel.querySelector('#leitor-copiar').onclick = async () => {
         if (!resultado) { avisoEl().textContent = 'Nada para copiar.'; return; }
@@ -730,8 +653,8 @@ const LeitorVinhos = (() => {
       esperar: dormir,
       cancelado: () => estado.cancelado,
       aguardarPausa: async () => { while (estado.pausado && !estado.cancelado) await dormir(200); },
-      progresso: (vistos, esperado) => {
-        progressoEl.textContent = `${vistos} pedido(s) encontrado(s)${esperado ? ` de ${esperado} vendas` : ''}`;
+      progresso: (vistos) => {
+        progressoEl.textContent = `${vistos} pedido(s) encontrado(s)`;
       },
     };
     return varrerPagina(env)
@@ -744,7 +667,7 @@ const LeitorVinhos = (() => {
         renderizar(`Não consegui ler a página inteira: ${erro.message || erro}`);
       });
   }
-  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, etapaDoPedido, contaNaEtapa, detectarEsperado, extrairStatus, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
+  return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
     novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite };
 })();
 
