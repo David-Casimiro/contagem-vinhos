@@ -277,6 +277,29 @@ const LeitorVinhos = (() => {
   const URL_TOTAIS = 'https://david-casimiro.github.io/contagem-vinhos/totais.html';
   const urlEnviarParaSite = (dados) => `${URL_TOTAIS}#dados=${encodeURIComponent(JSON.stringify(dados))}`;
 
+  /* Sincronização central (Cloudflare Worker + KV na conta do David):
+   * ao contar, o leitor envia só adega, data/hora, nº de pedidos e
+   * garrafas por rótulo — nenhum dado de comprador. A chave é simples
+   * (vai no favorito) e só evita escrita aberta óbvia. */
+  const URL_SYNC = 'https://vinhos.ocalculista.com';
+  const CHAVE_SYNC = '62b1c2807320eec9142dcd8fefcf6533';
+  async function enviarSync(dados, fetchFn) {
+    const buscar = fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
+    if (!buscar) return { ok: false, erro: 'sem fetch' };
+    try {
+      const resp = await buscar(`${URL_SYNC}/total`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-sync-key': CHAVE_SYNC },
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+        body: JSON.stringify(dados),
+      });
+      if (!resp.ok) return { ok: false, erro: `HTTP ${resp.status}` };
+      return { ok: true };
+    } catch (erro) {
+      return { ok: false, erro: String((erro && erro.message) || erro) };
+    }
+  }
+
   /* ---------- Leitura do DOM da página de Vendas ---------- */
 
   function cartaoDoProduto(link) {
@@ -550,7 +573,7 @@ const LeitorVinhos = (() => {
       }
       painel.innerHTML = `<div style="background:#1c1c1f;color:#ece9e2;border:1px solid #33322f;border-radius:14px;max-width:560px;width:100%;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.5)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor simples 25/12 f</span></h2>
+          <h2 style="margin:0;font-size:19px;letter-spacing:.03em">VINHOS <span style="font-size:12px;color:#a9a49a">leitor simples 25/12 g · sync</span></h2>
           <button id="leitor-fechar" style="background:transparent;border:1.5px solid #cf8a4b;color:#e8b07d;border-radius:10px;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer">Fechar</button>
         </div>
         <label style="display:block;margin:14px 0 6px;color:#a9a49a;font-size:13px;text-transform:uppercase;letter-spacing:.12em">Adega</label>
@@ -569,6 +592,23 @@ const LeitorVinhos = (() => {
         <p id="leitor-aviso" style="min-height:20px;color:#e8b07d;margin:10px 0 0">${mensagem ? escapar(mensagem) : ''}</p>
       </div>`;
       const avisoEl = () => painel.querySelector('#leitor-aviso');
+      /* Envia sozinho ao contar (e ao trocar a adega): o ponto central
+       * junta Berne + Lacavi e a aba Totais carrega sem colar nada. */
+      if (resultado && resultado.totalGarrafas > 0) {
+        const dadosSync = dadosParaSite(adega, acumulado, resultado);
+        const assinatura = JSON.stringify(dadosSync.porVinho) + dadosSync.adega + dadosSync.pedidos;
+        const ds = painel.dataset || (painel.dataset = {});
+        if (ds.syncAssinatura !== assinatura) {
+          ds.syncAssinatura = assinatura;
+          enviarSync(dadosSync).then((r) => {
+            const el = avisoEl();
+            if (!el) return;
+            el.textContent = r.ok
+              ? `✓ Sincronizado: ${adega} enviada ao ponto central. Abra Totais em qualquer navegador.`
+              : `⚠️ Não sincronizou (${r.erro}). Use “Enviar para o site” ou “Copiar resumo”.`;
+          });
+        }
+      }
       painel.querySelector('#leitor-fechar').onclick = () => painel.remove();
       painel.querySelector('#leitor-reler').onclick = () => executar();
       painel.querySelector('#leitor-adega').onchange = (evento) => {
@@ -696,7 +736,7 @@ const LeitorVinhos = (() => {
       });
   }
   return { classificar, contarPedidos, resumoTexto, resumoAcumuladoTexto, detectarAdega, diaSP, dataBR, lerPedidosDaPagina, varrerPagina, executar, KITS, SKU_COMPOSICAO,
-    novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite };
+    novoAcumulado, carregarAcumulado, salvarAcumulado, zerarAcumulado, somarAoAcumulado, dadosParaSite, urlEnviarParaSite, enviarSync, URL_SYNC };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

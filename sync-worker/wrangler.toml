@@ -1,0 +1,19 @@
+# Ponto central da contagem de vinhos (Cloudflare Worker + KV, plano gratuito).
+# Publicar (uma vez, na conta Cloudflare do David):
+#   cd sync-worker
+#   npx wrangler login
+#   npx wrangler kv namespace create TOTAIS   # colar o id retornado abaixo
+#   npx wrangler deploy
+# A rota vinhos.ocalculista.com é criada no deploy (domínio já na conta).
+name = "contagem-vinhos-sync"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "vinhos.ocalculista.com", custom_domain = true },
+]
+
+[[kv_namespaces]]
+binding = "TOTAIS"
+id = "COLAR_ID_DO_KV_AQUI"

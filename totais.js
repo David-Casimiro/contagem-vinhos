@@ -190,7 +190,48 @@ const TotaisVinhos = (() => {
     return blocoBruna('Garrafas Para Compra', porVinhoManual || {}, data);
   }
 
+  /* Ponto central (Cloudflare Worker + KV): busca Berne + Lacavi
+   * sincronizados pelo leitor em qualquer navegador. Só adega,
+   * data/hora, pedidos e garrafas por rótulo — sem dado de comprador. */
+  const URL_SYNC = 'https://vinhos.ocalculista.com';
+  const CHAVE_SYNC = '62b1c2807320eec9142dcd8fefcf6533';
+  async function buscarSync(fetchFn) {
+    const buscar = fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
+    if (!buscar) return { ok: false, erro: 'sem fetch', totais: {} };
+    try {
+      const resp = await buscar(`${URL_SYNC}/totais`, { headers: { 'x-sync-key': CHAVE_SYNC }, signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+      if (!resp.ok) return { ok: false, erro: `HTTP ${resp.status}`, totais: {} };
+      const corpo = await resp.json();
+      const totais = {};
+      for (const adega of ADEGAS) {
+        const bruto = corpo && corpo.totais && corpo.totais[adega];
+        if (bruto) {
+          const valido = validarTotal({ ...bruto, adega });
+          if (valido) totais[adega] = valido;
+        }
+      }
+      return { ok: true, totais };
+    } catch (erro) {
+      return { ok: false, erro: String((erro && erro.message) || erro), totais: {} };
+    }
+  }
+  /* Junta o central com o local: por adega, fica o mais recente. */
+  function mesclarSync(storage, remotos) {
+    const locais = carregar(storage);
+    for (const adega of ADEGAS) {
+      const remoto = remotos && remotos[adega];
+      if (!remoto) continue;
+      const local = locais[adega];
+      if (!local || Date.parse(remoto.atualizadoEm) >= Date.parse(local.atualizadoEm)) {
+        locais[adega] = remoto;
+      }
+    }
+    salvar(storage, locais);
+    return locais;
+  }
+
   return { ADEGAS, VINHOS, validarTotal, lerHash, parseResumo, carregar, salvar, registrar, limpar, combinar,
+    buscarSync, mesclarSync, URL_SYNC,
     diaSP, dataBR, avisosDatas, gerarRelatorioBruna, gerarRelatorioCompra };
 })();
 

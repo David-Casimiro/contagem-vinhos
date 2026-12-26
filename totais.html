@@ -56,7 +56,8 @@
 <body>
 <main class="wrap">
   <h1>TOTAIS POR ADEGA</h1>
-  <p class="sub">Confira as garrafas e copie o relatório para a Bruna.</p>
+  <p class="sub">Berne e Lacavi chegam sozinhas ao contar em qualquer navegador. Confira e copie o relatório para a Bruna.</p>
+  <p class="aviso" id="aviso-sync" role="status">Buscando Berne + Lacavi no ponto central…</p>
   <ol class="passos" aria-label="Como usar">
     <li><b>1</b> Conferir</li><li><b>2</b> Compra manual</li><li><b>3</b> Copiar relatório</li>
   </ol>
@@ -94,8 +95,8 @@
   </section>
 
   <details class="card" style="margin-top:14px">
-    <summary>Falta a outra adega? Juntar aqui</summary>
-    <p class="explicacao">Chrome guarda a Berne e Brave guarda a Lacavi. Copie o resumo no leitor da outra adega e cole aqui.</p>
+    <summary>Reserva manual: colar resumo</summary>
+    <p class="explicacao">Normalmente não precisa: a sincronização junta as duas. Se estiver offline, copie o resumo no leitor da outra adega e cole aqui.</p>
     <label class="rotulo" for="colar">Colar total da outra adega</label>
     <textarea id="colar" placeholder="Cole aqui o resumo copiado pelo botão “Copiar resumo” do leitor…"></textarea>
     <div class="acoes">
@@ -191,6 +192,22 @@
   document.getElementById('gerar-relatorio').onclick = function () { renderizar(); };
 
   renderizar();
+
+  /* Sincronização automática: busca Berne + Lacavi do ponto central
+   * e junta com o local (fica o mais recente por adega). */
+  var avisoSync = document.getElementById('aviso-sync');
+  TotaisVinhos.buscarSync().then(function (r) {
+    if (r.ok) {
+      TotaisVinhos.mesclarSync(localStorage, r.totais);
+      var nomes = Object.keys(r.totais);
+      avisoSync.textContent = nomes.length
+        ? '✓ Sincronizado: ' + nomes.join(' + ') + ' carregado(s) do ponto central.'
+        : 'Ponto central vazio ainda — conte no Chrome ou no Brave que aparece aqui.';
+      renderizar();
+    } else {
+      avisoSync.textContent = '⚠️ Sem sincronização agora (' + r.erro + '). Mostrando o que está salvo neste navegador; a reserva manual está no fim da página.';
+    }
+  });
 
   document.getElementById('adicionar').onclick = function () {
     var campo = document.getElementById('colar');
