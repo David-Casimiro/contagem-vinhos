@@ -16,6 +16,8 @@ const TotaisVinhos = (() => {
     'Rutini Cabernet Malbec',
   ];
   const CHAVE = 'contagem-vinhos-totais-v1';
+  const CHAVE_HISTORICO = 'contagem-vinhos-historico-v1';
+  const RETENCAO_MS = 30 * 24 * 60 * 60 * 1000;
 
   const normalizar = (texto) => String(texto || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -190,6 +192,50 @@ const TotaisVinhos = (() => {
     return blocoBruna('Garrafas Para Compra', porVinhoManual || {}, data);
   }
 
+
+  /* Histórico de contagens sincronizadas: só os últimos 30 dias.
+   * A poda roda ao carregar/mesclar — o que passar de 30 dias sai. */
+  function podarHistorico(historico, agora) {
+    const limite = (agora ? Date.parse(agora) : Date.now()) - RETENCAO_MS;
+    const vistos = new Set();
+    return (Array.isArray(historico) ? historico : [])
+      .map((e) => (e ? validarTotal({ ...e, adega: e.adega }) : null))
+      .filter((e) => e && Date.parse(e.atualizadoEm) >= limite)
+      .filter((e) => {
+        const id = `${e.adega}|${e.atualizadoEm}|${e.totalGarrafas}|${e.pedidos}`;
+        if (vistos.has(id)) return false;
+        vistos.add(id); return true;
+      })
+      .sort((a, b) => Date.parse(b.atualizadoEm) - Date.parse(a.atualizadoEm));
+  }
+  function carregarHistorico(storage, agora) {
+    try {
+      const bruto = JSON.parse(storage.getItem(CHAVE_HISTORICO) || '[]');
+      const podado = podarHistorico(bruto, agora);
+      if (Array.isArray(bruto) && podado.length !== bruto.length) salvarHistorico(storage, podado);
+      return podado;
+    } catch { return []; }
+  }
+  function salvarHistorico(storage, historico) {
+    try { storage.setItem(CHAVE_HISTORICO, JSON.stringify(historico)); return true; } catch { return false; }
+  }
+  function mesclarHistorico(storage, remotos, agora) {
+    const juntos = podarHistorico([...(remotos || []), ...carregarHistorico(storage, agora)], agora);
+    salvarHistorico(storage, juntos);
+    return juntos;
+  }
+  /* Agrupa por dia (America/Sao_Paulo), mais recente primeiro. */
+  function agruparHistorico(historico) {
+    const dias = [];
+    for (const e of podarHistorico(historico)) {
+      const dia = diaSP(e.atualizadoEm);
+      let grupo = dias.find((g) => g.dia === dia);
+      if (!grupo) { grupo = { dia, data: dataBR(e.atualizadoEm), entradas: [] }; dias.push(grupo); }
+      grupo.entradas.push(e);
+    }
+    return dias;
+  }
+
   /* Ponto central (Cloudflare Worker + KV): busca Berne + Lacavi
    * sincronizados pelo leitor em qualquer navegador. Só adega,
    * data/hora, pedidos e garrafas por rótulo — sem dado de comprador. */
@@ -197,10 +243,10 @@ const TotaisVinhos = (() => {
   const CHAVE_SYNC = '62b1c2807320eec9142dcd8fefcf6533';
   async function buscarSync(fetchFn) {
     const buscar = fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
-    if (!buscar) return { ok: false, erro: 'sem fetch', totais: {} };
+    if (!buscar) return { ok: false, erro: 'sem fetch', totais: {}, historico: [] };
     try {
       const resp = await buscar(`${URL_SYNC}/totais`, { headers: { 'x-sync-key': CHAVE_SYNC }, signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
-      if (!resp.ok) return { ok: false, erro: `HTTP ${resp.status}`, totais: {} };
+      if (!resp.ok) return { ok: false, erro: `HTTP ${resp.status}`, totais: {}, historico: [] };
       const corpo = await resp.json();
       const totais = {};
       for (const adega of ADEGAS) {
@@ -210,9 +256,9 @@ const TotaisVinhos = (() => {
           if (valido) totais[adega] = valido;
         }
       }
-      return { ok: true, totais };
+      return { ok: true, totais, historico: podarHistorico(corpo && corpo.historico) };
     } catch (erro) {
-      return { ok: false, erro: String((erro && erro.message) || erro), totais: {} };
+      return { ok: false, erro: String((erro && erro.message) || erro), totais: {}, historico: [] };
     }
   }
   /* Junta o central com o local: por adega, fica o mais recente. */
@@ -231,7 +277,7 @@ const TotaisVinhos = (() => {
   }
 
   return { ADEGAS, VINHOS, validarTotal, lerHash, parseResumo, carregar, salvar, registrar, limpar, combinar,
-    buscarSync, mesclarSync, URL_SYNC,
+    buscarSync, mesclarSync, URL_SYNC, podarHistorico, carregarHistorico, mesclarHistorico, agruparHistorico, RETENCAO_MS,
     diaSP, dataBR, avisosDatas, gerarRelatorioBruna, gerarRelatorioCompra };
 })();
 

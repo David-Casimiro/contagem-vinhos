@@ -105,5 +105,63 @@ function storageFalso() {
     }
   });
 
+
+  const DIA = 24 * 60 * 60 * 1000;
+  const diasAtras = (n) => new Date(Date.now() - n * DIA).toISOString();
+  const post = (dados) => worker.tratar(new Request('https://vinhos.ocalculista.com/total', {
+    method: 'POST', headers: chave, body: JSON.stringify(dados),
+  }), env);
+  const getTotais = async () => (await worker.tratar(
+    new Request('https://vinhos.ocalculista.com/totais', { headers: chave }), env)).json();
+
+  await teste('Worker: histórico guarda cada contagem e migra o atual', async () => {
+    const corpo = await getTotais();
+    assert.ok(Array.isArray(corpo.historico));
+    assert.strictEqual(corpo.historico.length, 2); // Berne + Lacavi de hoje
+    await post({ adega: 'Lacavi', porVinho: { 'Alma Negra': 3 }, pedidos: 1, atualizadoEm: diasAtras(1) });
+    const depois = await getTotais();
+    assert.strictEqual(depois.historico.length, 3);
+    assert.strictEqual(depois.totais.Lacavi.totalGarrafas, 12); // atual não regrediu
+  });
+
+  await teste('Worker: poda 30 dias — 31 sai, 29 fica; reenvio não duplica', async () => {
+    await post({ adega: 'Adega Berne', porVinho: { 'Alma Negra': 7 }, pedidos: 2, atualizadoEm: diasAtras(31) });
+    const entrada29 = { adega: 'Adega Berne', porVinho: { 'Alma Negra': 8 }, pedidos: 2, atualizadoEm: diasAtras(29) };
+    await post(entrada29); await post(entrada29);
+    const corpo = await getTotais();
+    const idades = corpo.historico.map((e) => Math.round((Date.now() - Date.parse(e.atualizadoEm)) / DIA));
+    assert.ok(!idades.includes(31), `31 dias deveria sair: ${idades}`);
+    assert.strictEqual(idades.filter((i) => i === 29).length, 1);
+    assert.strictEqual(worker.podarHistorico([{ adega: 'Lacavi', atualizadoEm: diasAtras(30) }]).length, 1);
+  });
+
+  await teste('Totais: Atualizar busca dado novo e histórico poda/agrupa', async () => {
+    let rodada = 0;
+    const fetchFalso = async () => {
+      rodada += 1;
+      const qtd = rodada === 1 ? 5 : 9;
+      return { ok: true, status: 200, json: async () => ({ ok: true,
+        totais: { Lacavi: { porVinho: { 'Alma Negra': qtd }, pedidos: 1, atualizadoEm: new Date().toISOString() } },
+        historico: [
+          { adega: 'Lacavi', porVinho: { 'Alma Negra': qtd }, pedidos: 1, atualizadoEm: new Date().toISOString() },
+          { adega: 'Lacavi', porVinho: { 'Alma Negra': 2 }, pedidos: 1, atualizadoEm: diasAtras(31) },
+          { adega: 'Adega Berne', porVinho: { 'Alma Negra': 4 }, pedidos: 2, atualizadoEm: diasAtras(29) },
+        ] }) };
+    };
+    const storage = storageFalso();
+    const r1 = await Totais.buscarSync(fetchFalso);
+    Totais.mesclarSync(storage, r1.totais);
+    let hist = Totais.mesclarHistorico(storage, r1.historico);
+    assert.strictEqual(Totais.carregar(storage).Lacavi.totalGarrafas, 5);
+    assert.strictEqual(hist.length, 2); // 31 dias podado
+    const r2 = await Totais.buscarSync(fetchFalso); // botão Atualizar
+    Totais.mesclarSync(storage, r2.totais);
+    hist = Totais.mesclarHistorico(storage, r2.historico);
+    assert.strictEqual(Totais.carregar(storage).Lacavi.totalGarrafas, 9);
+    const grupos = Totais.agruparHistorico(hist);
+    assert.ok(grupos.length >= 2);
+    assert.strictEqual(grupos[0].entradas[0].adega, 'Lacavi');
+  });
+
   console.log(`\n${passaram} testes de sincronização passaram.`);
 })().catch((erro) => { console.error(erro); process.exit(1); });

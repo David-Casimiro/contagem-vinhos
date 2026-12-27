@@ -50,6 +50,15 @@
   .rotulo{display:block;margin:16px 0 6px;font-weight:700}
   details.card summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:800;font-size:1.05rem}
   .acoes .primario{flex:1;min-width:min(100%,240px)}
+  .sync-linha{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+  .sync-linha .aviso{margin:0;flex:1;min-width:min(100%,220px)}
+  #atualizar{min-height:48px}
+  #atualizar[disabled]{opacity:.55;cursor:wait}
+  .hist-dia{margin:16px 0 8px;font-size:15px;letter-spacing:.04em;color:var(--dim)}
+  .hist-item{border:1px solid var(--border);border-radius:12px;margin:0 0 8px;background:var(--bg)}
+  .hist-item summary{min-height:48px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;font-weight:700;padding:6px 14px}
+  .hist-item .quando{margin:0}
+  .hist-item table{width:calc(100% - 28px);margin:0 14px 12px}
   @media(max-width:560px){.wrap{padding:16px 12px 40px}.card{padding:16px}button{width:100%}.acoes .secundario{width:auto;flex:1}}
 </style>
 </head>
@@ -57,7 +66,10 @@
 <main class="wrap">
   <h1>TOTAIS POR ADEGA</h1>
   <p class="sub">Berne e Lacavi chegam sozinhas ao contar em qualquer navegador. Confira e copie o relatório para a Bruna.</p>
-  <p class="aviso" id="aviso-sync" role="status">Buscando Berne + Lacavi no ponto central…</p>
+  <div class="sync-linha">
+    <p class="aviso" id="aviso-sync" role="status">Buscando Berne + Lacavi no ponto central…</p>
+    <button class="secundario" id="atualizar" type="button">↻ Atualizar</button>
+  </div>
   <ol class="passos" aria-label="Como usar">
     <li><b>1</b> Conferir</li><li><b>2</b> Compra manual</li><li><b>3</b> Copiar relatório</li>
   </ol>
@@ -92,6 +104,12 @@
       <button class="secundario" id="gerar-relatorio">Gerar de novo</button>
     </div>
     <p class="aviso" id="aviso-relatorio" role="status"></p>
+  </section>
+
+  <section class="card" style="margin-top:14px" aria-labelledby="hist-titulo">
+    <h2 id="hist-titulo" style="margin:0 0 6px">Histórico de contagens</h2>
+    <p class="explicacao">Cada contagem sincronizada fica guardada por 30 dias e depois é excluída automaticamente. Toque numa contagem para ver os rótulos.</p>
+    <div id="historico"></div>
   </section>
 
   <details class="card" style="margin-top:14px">
@@ -158,6 +176,24 @@
         totais.Lacavi ? quando(totais.Lacavi.atualizadoEm) + ' · ' + totais.Lacavi.pedidos + ' pedido(s)' : 'sem atualização ainda')
       + cartao('Total das duas', combinado.totalGarrafas ? combinado : null,
         combinado.pedidos + ' pedido(s) somado(s)');
+    renderizarHistorico();
+  }
+  function renderizarHistorico() {
+    var grupos = TotaisVinhos.agruparHistorico(TotaisVinhos.carregarHistorico(localStorage));
+    var alvo = document.getElementById('historico');
+    if (!grupos.length) {
+      alvo.innerHTML = '<p class="vazio" style="margin-top:12px">Nenhuma contagem no histórico ainda.<br>Conte no Chrome ou no Brave e toque em Atualizar.</p>';
+      return;
+    }
+    alvo.innerHTML = grupos.map(function (grupo) {
+      return '<h3 class="hist-dia">' + escapar(grupo.data) + '</h3>' + grupo.entradas.map(function (e) {
+        var hora = new Date(e.atualizadoEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+        return '<details class="hist-item"><summary><span>' + escapar(e.adega) + '</span>'
+          + '<span class="quando">' + escapar(hora) + '</span>'
+          + '<span>' + e.totalGarrafas + ' garrafa(s) · ' + e.pedidos + ' pedido(s)</span></summary>'
+          + tabela(e.porVinho) + '</details>';
+      }).join('');
+    }).join('');
   }
   var camposCompra = document.getElementById('compra-campos');
   camposCompra.innerHTML = TotaisVinhos.VINHOS.map(function (vinho, i) {
@@ -196,18 +232,34 @@
   /* Sincronização automática: busca Berne + Lacavi do ponto central
    * e junta com o local (fica o mais recente por adega). */
   var avisoSync = document.getElementById('aviso-sync');
-  TotaisVinhos.buscarSync().then(function (r) {
-    if (r.ok) {
-      TotaisVinhos.mesclarSync(localStorage, r.totais);
-      var nomes = Object.keys(r.totais);
-      avisoSync.textContent = nomes.length
-        ? '✓ Sincronizado: ' + nomes.join(' + ') + ' carregado(s) do ponto central.'
-        : 'Ponto central vazio ainda — conte no Chrome ou no Brave que aparece aqui.';
-      renderizar();
-    } else {
-      avisoSync.textContent = '⚠️ Sem sincronização agora (' + r.erro + '). Mostrando o que está salvo neste navegador; a reserva manual está no fim da página.';
-    }
-  });
+  var botaoAtualizar = document.getElementById('atualizar');
+  var buscando = false;
+  function atualizarSync() {
+    if (buscando) return;
+    buscando = true;
+    botaoAtualizar.disabled = true;
+    botaoAtualizar.textContent = '↻ Atualizando…';
+    avisoSync.textContent = 'Buscando Berne + Lacavi no ponto central…';
+    TotaisVinhos.buscarSync().then(function (r) {
+      if (r.ok) {
+        TotaisVinhos.mesclarSync(localStorage, r.totais);
+        TotaisVinhos.mesclarHistorico(localStorage, r.historico);
+        var nomes = Object.keys(r.totais);
+        avisoSync.textContent = nomes.length
+          ? '✓ Sincronizado: ' + nomes.join(' + ') + ' carregado(s) do ponto central.'
+          : 'Ponto central vazio ainda — conte no Chrome ou no Brave que aparece aqui.';
+        renderizar();
+      } else {
+        avisoSync.textContent = '⚠️ Sem sincronização agora (' + r.erro + '). Mostrando o que está salvo neste navegador; toque em Atualizar para tentar de novo.';
+      }
+    }).finally(function () {
+      buscando = false;
+      botaoAtualizar.disabled = false;
+      botaoAtualizar.textContent = '↻ Atualizar';
+    });
+  }
+  botaoAtualizar.onclick = atualizarSync;
+  atualizarSync();
 
   document.getElementById('adicionar').onclick = function () {
     var campo = document.getElementById('colar');
